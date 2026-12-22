@@ -1084,6 +1084,46 @@ def audit_capacity(attendees, live, present, opts, add):
 # Summary and rendering
 # ---------------------------------------------------------------------------
 
+def _lead_time_summary(live, present):
+    if "order_date" not in present or "event_start" not in present:
+        return None
+    buckets = [
+        ("same day", 0, 0),
+        ("1 to 7 days", 1, 7),
+        ("8 to 30 days", 8, 30),
+        ("over 30 days", 31, None),
+    ]
+    counts = {
+        label: {"registrations": 0, "checked_in": 0}
+        for label, _lo, _hi in buckets
+    }
+    for a in live:
+        if not a["order_date"] or not a["event_start"]:
+            continue
+        days = (a["event_start"].date()
+                - a["order_date"].date()).days
+        if days < 0:
+            continue
+        for label, lo, hi in buckets:
+            if days >= lo and (hi is None or days <= hi):
+                counts[label]["registrations"] += 1
+                if a["checked_in"]:
+                    counts[label]["checked_in"] += 1
+                break
+    result = {}
+    for label, _lo, _hi in buckets:
+        regs = counts[label]["registrations"]
+        checked = counts[label]["checked_in"]
+        no_show = (round((regs - checked) / regs, 4)
+                   if regs else 0.0)
+        result[label] = {
+            "registrations": regs,
+            "checked_in": checked,
+            "no_show_rate": no_show,
+        }
+    return result
+
+
 def summarize(attendees, findings, present, as_of,
               data_rows=None):
     errors = sum(1 for f in findings
@@ -1116,7 +1156,7 @@ def summarize(attendees, findings, present, as_of,
             if group else 0,
             "revenue": round(sum(prices), 2),
         }
-    return {
+    summary = {
         "rows": data_rows if data_rows is not None
         else total,
         "attendees": total,
@@ -1153,6 +1193,10 @@ def summarize(attendees, findings, present, as_of,
         "findings_by_code": dict(sorted(Counter(
             f.code for f in findings).items())),
     }
+    by_lead_time = _lead_time_summary(live, present)
+    if by_lead_time is not None:
+        summary["by_lead_time"] = by_lead_time
+    return summary
 
 
 def render_text(summary, findings, opts, as_of, present):
@@ -1200,6 +1244,16 @@ def render_text(summary, findings, opts, as_of, present):
                    stats["checked_in"],
                    stats["no_show_rate"] * 100,
                    money_text(stats["revenue"])))
+    if summary.get("by_lead_time"):
+        lines.append("")
+        lines.append("By lead time (live registrations)")
+        for bucket, stats in summary["by_lead_time"].items():
+            lines.append(
+                "  %s: %d registered, %d checked in, "
+                "%.0f%% no-show"
+                % (bucket, stats["registrations"],
+                   stats["checked_in"],
+                   stats["no_show_rate"] * 100))
     if summary["findings_by_code"]:
         lines.append("")
         lines.append("Findings by code")
