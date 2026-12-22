@@ -1,0 +1,9 @@
+Order #,Attendee #,Order Date,Event Name,Event Start,Event End,Attendee First Name,Attendee Last Name,Attendee Email,Buyer Email,Ticket Type,Ticket Price,Quantity,Attendee Status,Checked In,Checked In Date,Phone,What is your dietary requirement?
+9001,101,2026-12-01 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Maya,Chen,maya@acme.example,maya@acme.example,General Admission,25,2,Attending,Yes,2026-12-20 09:05,+1 555 010 1001,None
+9001,102,2026-12-01 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Omar,Ali,omar@beta.example,maya@acme.example,General Admission,25,2,Attending,Yes,2026-12-20 09:06,+1 555 010 1002,Vegetarian
+9002,103,2026-12-02 11:30,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Priya,Nair,priya@gamma.example,priya@gamma.example,VIP,75,1,Attending,Yes,2026-12-20 08:55,+1 555 010 1003,Vegan
+9003,104,2026-12-03 09:15,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Jon,Bell,jon@delta.example,jon@delta.example,General Admission,25,1,Attending,Yes,2026-12-20 09:20,+1 555 010 1004,None
+9004,105,2026-12-04 14:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Sara,Lind,sara@epsilon.example,sara@epsilon.example,Free Community,0,2,Attending,Yes,2026-12-20 10:00,+1 555 010 1005,Halal
+9004,106,2026-12-04 14:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Tom,Rey,tom@zeta.example,sara@epsilon.example,Free Community,0,2,Attending,Yes,2026-12-20 10:01,+1 555 010 1006,None
+9005,107,2026-12-05 16:45,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Ana,Ruiz,ana@eta.example,ana@eta.example,VIP,75,1,Attending,Yes,2026-12-20 09:02,+1 555 010 1007,Gluten free
+9006,108,2026-12-06 08:20,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Ben,Kato,ben@theta.example,ben@theta.example,General Admission,25,1,Attending,Yes,2026-12-20 11:15,+1 555 010 1008,None

@@ -1,0 +1,1854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eventbrite Attendee Doctor - AamirTechs</title>
+<style>
+:root{--navy:#0b1f3a;--gold:#d4a72c;--bg:#f6f8fb;--ink:#1c2733;--muted:#5b6b7c;--line:#d9e1ea}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:28px 20px;border-bottom:4px solid var(--gold)}
+header .wrap{max-width:880px;margin:0 auto}
+header h1{margin:0 0 6px;font-size:1.6rem}
+header p{margin:0;color:#c8d4e4}
+main{max-width:880px;margin:24px auto;padding:0 20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(11,31,58,.08)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+.card>label:first-child{margin-top:0}
+textarea{width:100%;min-height:180px;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem}
+textarea.small{min-height:56px}
+input[type=text],input[type=number],select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:.95rem;width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:4px}
+.grid label{margin:0 0 6px}
+.checks{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px}
+.checks label{margin:0;font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+button{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:.95rem;cursor:pointer}
+button.alt{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+button.gold{background:var(--gold);color:#0b1f3a;font-weight:600}
+pre{background:#0b1f3a;color:#eef3f9;border-radius:8px;padding:16px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;min-height:60px;font-size:.85rem}
+footer{max-width:880px;margin:0 auto 32px;padding:0 20px;color:var(--muted);font-size:.9rem}
+footer a{color:var(--navy)}
+.hint{color:var(--muted);font-size:.85rem;margin-top:6px;font-weight:400}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Eventbrite Attendee Doctor</h1><p>Audit an Eventbrite attendee CSV export offline: duplicate attendees, refunded tickets still on the door list, checked-in refunds, quantity and price mismatches, typo emails, missing answers, and no-show rate by ticket type. No API token, no network.</p></div></header>
+<main><div class="card">
+<label for="file">Input attendee CSV</label>
+<input type="file" id="file" accept=".csv,text/csv,text/plain">
+<label for="input">Or paste the attendee export</label>
+<textarea id="input" spellcheck="false" placeholder="Paste an Eventbrite attendee CSV export here, or load the sample."></textarea>
+<label>Options</label>
+<div class="grid">
+<div><label for="opt-format">Output <span class="hint">(--format)</span></label><select id="opt-format"><option value="text">Text</option><option value="json">JSON</option><option value="csv">CSV</option></select></div>
+<div><label for="opt-as-of">As of <span class="hint">(--as-of)</span></label><input type="text" id="opt-as-of" placeholder="YYYY-MM-DD"></div>
+<div><label for="opt-capacity">Capacity <span class="hint">(--capacity)</span></label><input type="text" id="opt-capacity" placeholder="Venue capacity"></div>
+<div><label for="opt-max-tickets">Max tickets per email <span class="hint">(--max-tickets-per-email)</span></label><input type="text" id="opt-max-tickets" value="4"></div>
+<div><label for="opt-no-show">No-show threshold <span class="hint">(--no-show-threshold)</span></label><input type="text" id="opt-no-show" value="0.5"></div>
+<div><label for="opt-min-group">Min group <span class="hint">(--min-group)</span></label><input type="text" id="opt-min-group" value="5"></div>
+<div><label for="opt-late-hours">Late registration hours <span class="hint">(--late-registration-hours)</span></label><input type="text" id="opt-late-hours" value="0"></div>
+<div><label for="opt-price-tolerance">Price tolerance <span class="hint">(--price-tolerance)</span></label><input type="text" id="opt-price-tolerance" value="0.01"></div>
+<div><label for="opt-question-columns">Question columns <span class="hint">(--question-columns)</span></label><input type="text" id="opt-question-columns" placeholder="Header A, Header B"></div>
+<div><label for="opt-fail-on">Fail on <span class="hint">(--fail-on)</span></label><select id="opt-fail-on"><option value="error">Error</option><option value="warning">Warning</option><option value="never">Never</option></select></div>
+<div><label for="opt-max">Max examples <span class="hint">(--max-examples)</span></label><input type="number" id="opt-max" step="1" value="5"></div>
+</div>
+<label for="opt-ticket-prices">Ticket prices <span class="hint">(--ticket-price, one NAME=PRICE per line)</span></label>
+<textarea class="small" id="opt-ticket-prices" spellcheck="false" placeholder="General Admission=25"></textarea>
+<div class="checks">
+<label><input type="checkbox" id="opt-json"> JSON (--json)</label>
+<label><input type="checkbox" id="opt-check"> Check (--check)</label>
+<label><input type="checkbox" id="opt-strict"> Strict (--strict)</label>
+<label><input type="checkbox" id="opt-verbose"> Verbose</label>
+</div>
+<div class="row"><button class="gold" id="run" type="button">Run check</button><button class="alt" id="sample" type="button">Load sample</button><button class="alt" id="download" type="button">Download report</button></div>
+<p class="hint">The --check, --strict and --fail-on flags only set the CLI exit code, so they never change the report above; --json is a shortcut for the JSON output format. Empty option fields mean the CLI default.</p>
+<label for="out">Report</label>
+<pre id="out">Your report will appear here.</pre>
+</div></main>
+<footer>
+<p>Built by AamirTechs. <a href="https://aamirtechs.github.io/">All tools</a> | <a href="https://github.com/aamirtechs/eventbrite-attendee-doctor">Source</a></p>
+<p>Privacy: this tool runs 100% in your browser, nothing is uploaded.</p>
+</footer>
+<script id="core">
+var PY_WS_CLASS = "\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+var PY_STRIP_RE = new RegExp("^[" + PY_WS_CLASS + "]+|[" + PY_WS_CLASS + "]+$", "g");
+var PY_SPLIT_RE = new RegExp("[" + PY_WS_CLASS + "]+");
+function pyStrip(s) { return String(s).replace(PY_STRIP_RE, ""); }
+function pySplit(s) {
+  var t = pyStrip(s);
+  return t === "" ? [] : t.split(PY_SPLIT_RE);
+}
+function cpLen(s) { return Array.from(String(s)).length; }
+function cmpPyStr(a, b) {
+  var aa = Array.from(String(a)), bb = Array.from(String(b));
+  var n = Math.min(aa.length, bb.length);
+  for (var i = 0; i < n; i++) {
+    var ca = aa[i].codePointAt(0), cb = bb[i].codePointAt(0);
+    if (ca !== cb) return ca < cb ? -1 : 1;
+  }
+  return aa.length === bb.length ? 0 : (aa.length < bb.length ? -1 : 1);
+}
+var NON_PRINTABLE_RE = /[\p{C}\p{Z}]/u;
+function hexPad(cp, w) { var h = cp.toString(16); while (h.length < w) h = "0" + h; return h; }
+function pyRepr(s) {
+  s = String(s);
+  var quote = "'";
+  if (s.indexOf("'") >= 0 && s.indexOf('"') < 0) quote = '"';
+  var out = quote;
+  for (const ch of s) {
+    var cp = ch.codePointAt(0);
+    if (ch === quote || ch === "\\") out += "\\" + ch;
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (cp === 0x20 || !NON_PRINTABLE_RE.test(ch)) out += ch;
+    else if (cp < 0x100) out += "\\x" + hexPad(cp, 2);
+    else if (cp < 0x10000) out += "\\u" + hexPad(cp, 4);
+    else out += "\\U" + hexPad(cp, 8);
+  }
+  return out + quote;
+}
+function FatalError(message) {
+  var e = new Error(message); e.isFatal = true; return e;
+}
+function decInvalid() {
+  return FatalError("decimal.InvalidOperation: " +
+                    "[<class 'decimal.InvalidOperation'>]");
+}
+// Unicode decimal digit blocks: [first code point, value of first].
+var ND_BLOCKS = [[48, 0], [1632, 0], [1776, 0], [1984, 0], [2406, 0], [2534, 0], [2662, 0], [2790, 0], [2918, 0], [3046, 0], [3174, 0], [3302, 0], [3430, 0], [3558, 0], [3664, 0], [3792, 0], [3872, 0], [4160, 0], [4240, 0], [6112, 0], [6160, 0], [6470, 0], [6608, 0], [6784, 0], [6800, 0], [6992, 0], [7088, 0], [7232, 0], [7248, 0], [42528, 0], [43216, 0], [43264, 0], [43472, 0], [43504, 0], [43600, 0], [44016, 0], [65296, 0], [66720, 0], [68912, 0], [69734, 0], [69872, 0], [69942, 0], [70096, 0], [70384, 0], [70736, 0], [70864, 0], [71248, 0], [71360, 0], [71472, 0], [71904, 0], [72016, 0], [72784, 0], [73040, 0], [73120, 0], [73552, 0], [92768, 0], [92864, 0], [93008, 0], [120782, 0], [120792, 0], [120802, 0], [120812, 0], [120822, 0], [123200, 0], [123632, 0], [124144, 0], [125264, 0], [130032, 0]];
+function digitValue(ch) {
+  var cp = ch.codePointAt(0);
+  for (var i = 0; i < ND_BLOCKS.length; i++) {
+    if (cp >= ND_BLOCKS[i][0] && cp < ND_BLOCKS[i][0] + 10)
+      return cp - ND_BLOCKS[i][0];
+  }
+  return null;
+}
+function foldDigits(s) {
+  var out = "";
+  for (const ch of String(s)) {
+    var v = digitValue(ch);
+    out += v !== null ? String(v) : ch;
+  }
+  return out;
+}
+// Python format(value, ".Nf"): round half even on the exact binary
+// double, unlike Number.prototype.toFixed.
+function formatFixedPy(value, decimals) {
+  if (Number.isNaN(value)) return "nan";
+  if (value === Infinity) return "inf";
+  if (value === -Infinity) return "-inf";
+  var sign = "";
+  var v = value;
+  if (v < 0 || Object.is(v, -0)) { sign = "-"; v = -v; }
+  var scale = 10n ** BigInt(decimals);
+  var scaled;
+  if (v === 0) {
+    scaled = 0n;
+  } else {
+    var buf = new DataView(new ArrayBuffer(8));
+    buf.setFloat64(0, v);
+    var bits = buf.getBigUint64(0);
+    var expBits = Number((bits >> 52n) & 0x7ffn);
+    var frac = bits & ((1n << 52n) - 1n);
+    var mant, exp;
+    if (expBits === 0) { mant = frac; exp = -1074; }
+    else { mant = frac + (1n << 52n); exp = expBits - 1075; }
+    var num = mant * scale, den = 1n;
+    if (exp >= 0) num = num << BigInt(exp);
+    else den = den << BigInt(-exp);
+    var q = num / den, r = num % den;
+    if (r * 2n > den || (r * 2n === den && q % 2n === 1n)) q += 1n;
+    scaled = q;
+  }
+  var digits = scaled.toString();
+  if (decimals === 0) return sign + digits;
+  while (digits.length <= decimals) digits = "0" + digits;
+  return sign + digits.slice(0, digits.length - decimals) + "." +
+    digits.slice(digits.length - decimals);
+}
+// Python round(value, 1) on a float, then repr() of the result
+// for JSON. The round is half even on the exact double.
+function pyRound1(value) {
+  if (!isFinite(value)) return value;
+  return parseFloat(formatFixedPy(value, 1));
+}
+function pyFloatRepr(value) {
+  if (Number.isNaN(value)) return "NaN";
+  if (value === Infinity) return "Infinity";
+  if (value === -Infinity) return "-Infinity";
+  if (value === 0) return Object.is(value, -0) ? "-0.0" : "0.0";
+  var sign = value < 0 ? "-" : "";
+  var s = String(Math.abs(value));
+  var digits, exp10;
+  var ePos = s.indexOf("e");
+  if (ePos >= 0) {
+    var mant = s.slice(0, ePos).replace(".", "");
+    digits = mant.replace(/0+$/, "") || "0";
+    exp10 = parseInt(s.slice(ePos + 1), 10);
+  } else if (s.indexOf(".") >= 0) {
+    var parts = s.split(".");
+    if (parts[0] !== "0") {
+      exp10 = parts[0].length - 1;
+      digits = (parts[0] + parts[1]).replace(/0+$/, "") || "0";
+    } else {
+      var zeros = 0;
+      while (zeros < parts[1].length && parts[1][zeros] === "0") zeros++;
+      exp10 = -(zeros + 1);
+      digits = parts[1].slice(zeros).replace(/0+$/, "") || "0";
+    }
+  } else {
+    exp10 = s.length - 1;
+    digits = s.replace(/0+$/, "") || "0";
+  }
+  if (exp10 >= 16 || exp10 < -4) {
+    var mantissa = digits[0] +
+      (digits.length > 1 ? "." + digits.slice(1) : "");
+    var eSign = exp10 < 0 ? "-" : "+";
+    var eDigits = String(Math.abs(exp10));
+    if (eDigits.length < 2) eDigits = "0" + eDigits;
+    return sign + mantissa + "e" + eSign + eDigits;
+  }
+  if (exp10 >= 0) {
+    var intPart = digits.slice(0, exp10 + 1);
+    while (intPart.length < exp10 + 1) intPart += "0";
+    var fracPart = digits.slice(exp10 + 1);
+    return sign + intPart + "." + (fracPart || "0");
+  }
+  return sign + "0." + "0".repeat(-exp10 - 1) + digits;
+}
+function PyFloat(value) { this.value = value; }
+function pyJsonEscape(s) {
+  var out = '"';
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i), ch = s[i];
+    if (ch === '"') out += '\\"';
+    else if (ch === "\\") out += "\\\\";
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (ch === "\b") out += "\\b";
+    else if (ch === "\f") out += "\\f";
+    else if (c < 0x20 || c > 0x7e) {
+      var hex = c.toString(16);
+      while (hex.length < 4) hex = "0" + hex;
+      out += "\\u" + hex;
+    } else out += ch;
+  }
+  return out + '"';
+}
+function pyJson(value, ind) {
+  var pad = " ".repeat(ind), pad2 = " ".repeat(ind + 2);
+  if (value === null || value === undefined) return "null";
+  if (value === true) return "true";
+  if (value === false) return "false";
+  if (value instanceof PyFloat) return pyFloatRepr(value.value);
+  if (typeof value === "number" || typeof value === "bigint")
+    return String(value);
+  if (typeof value === "string") return pyJsonEscape(value);
+  if (Array.isArray(value)) {
+    if (!value.length) return "[]";
+    return "[\n" + value.map(function (item) {
+      return pad2 + pyJson(item, ind + 2);
+    }).join(",\n") + "\n" + pad + "]";
+  }
+  // Maps keep Python dict insertion order even for numeric keys.
+  var keys = value instanceof Map ? Array.from(value.keys())
+                                  : Object.keys(value);
+  if (!keys.length) return "{}";
+  return "{\n" + keys.map(function (k) {
+    var v = value instanceof Map ? value.get(k) : value[k];
+    return pad2 + pyJsonEscape(k) + ": " + pyJson(v, ind + 2);
+  }).join(",\n") + "\n" + pad + "}";
+}
+function daysFromCivil(y, m, d) {
+  var yy = m <= 2 ? y - 1 : y;
+  var era = Math.floor(yy / 400);
+  var yoe = yy - era * 400;
+  var mp = m > 2 ? m - 3 : m + 9;
+  var doy = Math.floor((153 * mp + 2) / 5) + d - 1;
+  var doe = yoe * 365 + Math.floor(yoe / 4) -
+            Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+function civilFromDays(days) {
+  var z = days + 719468;
+  var era = Math.floor(z / 146097);
+  var doe = z - era * 146097;
+  var yoe = Math.floor((doe - Math.floor(doe / 1460) +
+    Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  var y = yoe + era * 400;
+  var doy = doe - (365 * yoe + Math.floor(yoe / 4) -
+                   Math.floor(yoe / 100));
+  var mp = Math.floor((5 * doy + 2) / 153);
+  var d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  var m = mp < 10 ? mp + 3 : mp - 9;
+  if (m <= 2) y += 1;
+  return { y: y, m: m, d: d };
+}
+// Pure logic port of eventbrite_attendee_doctor.py. No DOM
+// access in this block.
+var VERSION = "1.0.0";
+var FIELD_ALIASES = {"order_id": ["order", "order id", "order number", "order no", "order code"], "attendee_id": ["attendee id", "attendee number", "attendee no", "barcode", "ticket id", "ticket number", "ticket barcode", "registration id", "attendee"], "order_date": ["order date", "registered", "registration date", "date registered", "registered at", "order created", "created", "created at", "purchase date", "date ordered"], "event_name": ["event name", "event", "event title"], "event_start": ["event start", "event start date", "start date", "event date", "event start time", "start"], "event_end": ["event end", "event end date", "end date", "event end time", "end"], "attendee_name": ["attendee name", "name", "attendee full name", "full name", "guest name"], "attendee_first": ["attendee first name", "first name", "attendee firstname"], "attendee_last": ["attendee last name", "last name", "surname", "attendee lastname"], "attendee_email": ["attendee email", "email", "email address", "attendee email address", "guest email"], "buyer_name": ["buyer name", "buyer", "purchaser name", "order name", "buyer full name"], "buyer_first": ["buyer first name"], "buyer_last": ["buyer last name"], "buyer_email": ["buyer email", "purchaser email", "order email", "buyer email address"], "ticket_type": ["ticket type", "ticket", "ticket name", "ticket class", "registration type"], "ticket_price": ["ticket price", "price", "price paid", "ticket cost", "amount paid", "paid", "ticket amount"], "order_total": ["order total", "total paid", "gross", "gross sales", "order gross", "total"], "quantity": ["quantity", "qty", "tickets", "number of tickets", "ticket quantity", "attendees in order"], "status": ["attendee status", "status", "order status", "registration status", "ticket status"], "checked_in": ["checked in", "checkedin", "check in", "checkin", "is checked in", "attended flag"], "checked_in_date": ["checked in date", "check in date", "checked in at", "checkin date", "check in time"], "refunded": ["refunded", "is refunded", "refund status", "refund"], "phone": ["phone", "phone number", "mobile", "cell phone", "attendee phone", "buyer phone", "telephone"], "capacity": ["capacity", "event capacity", "venue capacity"]};
+var DATE_FIELDS = ["order_date", "event_start", "event_end", "checked_in_date"];
+var FIELD_LABELS = {"order_date": "order date", "event_start": "event start", "event_end": "event end", "checked_in_date": "checked-in date"};
+var TRUE_WORDS = ["true", "yes", "y", "1", "checked in", "checked-in", "attended", "present"];
+var FALSE_WORDS = ["false", "no", "n", "0", "not checked in", "absent", ""];
+var STATUS_ALIASES = {"attending": "attending", "registered": "attending", "confirmed": "attending", "going": "attending", "active": "attending", "complete": "attending", "completed": "attending", "placed": "attending", "checked in": "checked-in", "checked-in": "checked-in", "check in": "checked-in", "attended": "attended", "present": "attended", "no show": "no-show", "no-show": "no-show", "noshow": "no-show", "did not attend": "no-show", "refunded": "refunded", "refund": "refunded", "partially refunded": "refunded", "canceled": "canceled", "cancelled": "canceled", "voided": "canceled", "void": "canceled", "transferred": "transferred", "pending": "pending", "awaiting payment": "pending", "waitlist": "waitlisted", "waitlisted": "waitlisted", "abandoned": "abandoned", "deleted": "canceled", "": "attending"};
+var DEAD_STATUSES = ["refunded", "canceled", "transferred", "abandoned"];
+var LIVE_STATUSES = ["attending", "checked-in", "attended", "no-show", "pending"];
+var DISPOSABLE_DOMAINS = new Set(["10minutemail.com", "burnermail.io", "dispostable.com", "emailondeck.com", "fakeinbox.com", "getnada.com", "guerrillamail.com", "maildrop.cc", "mailinator.com", "mintemail.com", "mohmal.com", "mytemp.email", "sharklasers.com", "spamgourmet.com", "temp-mail.org", "tempinbox.com", "tempmail.com", "throwawaymail.com", "trashmail.com", "yopmail.com"]);
+var ROLE_LOCALPARTS = new Set(["admin", "bookings", "contact", "donotreply", "enquiries", "event", "events", "hello", "help", "hr", "info", "inquiries", "marketing", "no-reply", "noreply", "office", "postmaster", "reception", "registration", "registrations", "sales", "support", "team", "tickets", "webmaster"]);
+var COMMON_DOMAINS = ["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "icloud.com", "aol.com", "protonmail.com", "live.com", "msn.com", "googlemail.com", "yahoo.co.uk", "hotmail.co.uk"];
+var PLACEHOLDER_NAMES = new Set(["+1", "aaa", "asdf", "attendee", "first last", "guest", "jane doe", "john doe", "n/a", "na", "name", "none", "placeholder", "plus 1", "plus one", "tbd", "test", "testing", "ticket", "ticket holder", "unknown", "x", "xx"]);
+var SAFE_DOMAINS = new Set(["126.com", "163.com", "bol.com.br", "fastmail.com", "free.fr", "gmx.com", "gmx.net", "hey.com", "inbox.com", "libero.it", "mac.com", "mail.com", "me.com", "naver.com", "orange.fr", "proton.me", "qq.com", "rediffmail.com", "tutanota.com", "uol.com.br", "web.de", "yandex.com", "zoho.com"]);
+var EMAIL_RE = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/;
+var PY_WS_RE_G = new RegExp("[" + PY_WS_CLASS + "]+", "g");
+
+function pyRound(value, decimals) {
+  if (!isFinite(value)) return value;
+  return parseFloat(formatFixedPy(value, decimals));
+}
+function pyLower(s) { return String(s).toLowerCase(); }
+function sortedStrs(values) {
+  return Array.from(values).sort(cmpPyStr);
+}
+function groupBy(items, keyFn) {
+  var map = new Map();
+  items.forEach(function (item) {
+    var key = keyFn(item);
+    if (key === null || key === undefined) return;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(item);
+  });
+  return map;
+}
+function sortedEntries(map) {
+  return Array.from(map.entries()).sort(function (a, b) {
+    return cmpPyStr(a[0], b[0]);
+  });
+}
+function mostCommonValue(values) {
+  var counts = new Map(), order = [];
+  values.forEach(function (v) {
+    var key = v && v.__dtKey !== undefined ? v.__dtKey : v;
+    if (!counts.has(key)) { counts.set(key, [v, 0]); order.push(key); }
+    counts.get(key)[1]++;
+  });
+  var best = null, bestCount = -1;
+  order.forEach(function (key) {
+    var entry = counts.get(key);
+    if (entry[1] > bestCount) { best = entry[0]; bestCount = entry[1]; }
+  });
+  return best;
+}
+
+// Dates. A datetime is {y,m,d,hh,mm,ss,us,totalUs,__dtKey}
+// with totalUs a BigInt count of microseconds since the epoch
+// day count used by daysFromCivil.
+function makeDateTime(y, m, d, hh, mm, ss, us) {
+  hh = hh || 0; mm = mm || 0; ss = ss || 0; us = us || 0;
+  if (y < 1 || y > 9999 || m < 1 || m > 12 || d < 1) return null;
+  var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  var dim = [31, leap ? 29 : 28, 31, 30, 31, 30,
+             31, 31, 30, 31, 30, 31];
+  if (d > dim[m - 1]) return null;
+  if (hh > 23 || mm > 59 || ss > 59 || us > 999999) return null;
+  var days = daysFromCivil(y, m, d);
+  var totalUs = BigInt(days) * 86400000000n +
+    BigInt(((hh * 60 + mm) * 60 + ss) * 1000000 + us);
+  return { y: y, m: m, d: d, hh: hh, mm: mm, ss: ss, us: us,
+           totalUs: totalUs, __dtKey: totalUs.toString() };
+}
+function dateTimeFromTotalUs(totalUs) {
+  var dayUs = 86400000000n;
+  var days = totalUs / dayUs;
+  var rem = totalUs % dayUs;
+  if (rem < 0n) { days -= 1n; rem += dayUs; }
+  var c = civilFromDays(Number(days));
+  var secs = Number(rem / 1000000n);
+  var us = Number(rem % 1000000n);
+  var dt = makeDateTime(c.y, c.m, c.d, Math.floor(secs / 3600),
+                        Math.floor(secs / 60) % 60, secs % 60, us);
+  if (!dt)
+    throw FatalError("OverflowError: date value out of range");
+  return dt;
+}
+function pad2(n) { return (n < 10 ? "0" : "") + n; }
+function fmtDt(dt) {
+  if (!dt) return "?";
+  var date = dt.y + "-" + pad2(dt.m) + "-" + pad2(dt.d);
+  if (dt.hh || dt.mm) return date + " " + pad2(dt.hh) + ":" + pad2(dt.mm);
+  return date;
+}
+var MONTH_ABBR = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+                   jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+var MONTH_FULL = { january: 1, february: 2, march: 3, april: 4,
+                   may: 5, june: 6, july: 7, august: 8,
+                   september: 9, october: 10, november: 11,
+                   december: 12 };
+// datetime.fromisoformat on Python 3.11+, then the CLI
+// converts an explicit offset to UTC.
+function parseIsoformat(text) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})([\s\S]([\s\S]*))?$/.exec(text);
+  var y, mo, d, rest = null;
+  if (m) {
+    y = +m[1]; mo = +m[2]; d = +m[3];
+    rest = m[4] !== undefined ? m[5] : null;
+  } else if ((m = /^(\d{4})(\d{2})(\d{2})([\s\S]([\s\S]*))?$/
+              .exec(text))) {
+    y = +m[1]; mo = +m[2]; d = +m[3];
+    rest = m[4] !== undefined ? m[5] : null;
+  } else if ((m = /^(\d{4})-W(\d{2})(?:-(\d))?([\s\S]([\s\S]*))?$/
+              .exec(text)) ||
+             (m = /^(\d{4})W(\d{2})(\d)?([\s\S]([\s\S]*))?$/
+              .exec(text))) {
+    y = +m[1];
+    var week = +m[2];
+    var weekday = m[3] !== undefined ? +m[3] : 1;
+    if (week < 1 || week > 53 || weekday < 1 || weekday > 7)
+      return null;
+    var jan4 = daysFromCivil(y, 1, 4);
+    var jan4Weekday = ((jan4 + 3) % 7 + 7) % 7;
+    var week1Monday = jan4 - jan4Weekday;
+    var days = week1Monday + (week - 1) * 7 + (weekday - 1);
+    var c = civilFromDays(days);
+    if (c.y !== y && week === 53) {
+      var nextJan4 = daysFromCivil(y + 1, 1, 4);
+      var nextMonday = nextJan4 - (((nextJan4 + 3) % 7 + 7) % 7);
+      if (days >= nextMonday) return null;
+    }
+    if (c.y < 1 || c.y > 9999) return null;
+    y = c.y; mo = c.m; d = c.d;
+    rest = m[4] !== undefined ? m[5] : null;
+  } else {
+    return null;
+  }
+  if (rest === null || rest === undefined)
+    return makeDateTime(y, mo, d);
+  if (rest === "") return null;
+  var tm = /^(\d{2})(?::(\d{2})(?::(\d{2}))?|(\d{2})(\d{2})?)?(?:[.,](\d+))?([+-][\s\S]*)?$/
+    .exec(rest);
+  if (!tm) return null;
+  var hh = +tm[1];
+  var mm = tm[2] !== undefined ? +tm[2]
+           : (tm[4] !== undefined ? +tm[4] : 0);
+  var ss = tm[3] !== undefined ? +tm[3]
+           : (tm[5] !== undefined ? +tm[5] : 0);
+  var us = tm[6] !== undefined
+    ? parseInt((tm[6] + "000000").slice(0, 6), 10) : 0;
+  var dt = makeDateTime(y, mo, d, hh, mm, ss, us);
+  if (!dt) return null;
+  if (tm[7] !== undefined) {
+    var om = /^([+-])(\d{2})(?::(\d{2})(?::(\d{2}))?|(\d{2})(\d{2})?)?(?:[.,](\d+))?$/
+      .exec(tm[7]);
+    if (!om) return null;
+    var oh = +om[2];
+    var omin = om[3] !== undefined ? +om[3]
+               : (om[5] !== undefined ? +om[5] : 0);
+    var osec = om[4] !== undefined ? +om[4]
+               : (om[6] !== undefined ? +om[6] : 0);
+    var ous = om[7] !== undefined
+      ? parseInt((om[7] + "000000").slice(0, 6), 10) : 0;
+    var offsetUs = BigInt(((oh * 60 + omin) * 60 + osec) * 1000000 + ous);
+    if (offsetUs >= 86400000000n) return null;
+    if (om[1] === "-") offsetUs = -offsetUs;
+    return dateTimeFromTotalUs(dt.totalUs - offsetUs);
+  }
+  return dt;
+}
+function parseStrptimeFormats(text) {
+  var WS = "[" + PY_WS_CLASS + "]+";
+  var YR = "(\\d{4})";
+  var MO = "(1[0-2]|0[1-9]|[1-9])";
+  var DY = "(3[01]|[12]\\d|0[1-9]|[1-9]| [1-9])";
+  var HR = "(2[0-3]|[0-1]\\d|\\d)";
+  var HR12 = "(1[0-2]|0[1-9]|[1-9])";
+  var MS = "([0-5]\\d|\\d)";
+  var AP = "(am|pm)";
+  var ABBR = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)";
+  var FULL = "(january|february|march|april|may|june|july|" +
+             "august|september|october|november|december)";
+  // [pattern, year, month group or map, day, hour, minute,
+  //  second, month-name group, am/pm group]
+  var specs = [
+    [YR + "-" + MO + "-" + DY + WS + HR + ":" + MS + ":" + MS,
+     1, 2, 3, 4, 5, 6, 0, 0],
+    [YR + "-" + MO + "-" + DY + WS + HR + ":" + MS,
+     1, 2, 3, 4, 5, 0, 0, 0],
+    [YR + "-" + MO + "-" + DY, 1, 2, 3, 0, 0, 0, 0, 0],
+    [MO + "/" + DY + "/" + YR + WS + HR12 + ":" + MS + WS + AP,
+     3, 1, 2, 4, 5, 0, 0, 6],
+    [MO + "/" + DY + "/" + YR + WS + HR + ":" + MS,
+     3, 1, 2, 4, 5, 0, 0, 0],
+    [MO + "/" + DY + "/" + YR, 3, 1, 2, 0, 0, 0, 0, 0],
+    [DY + "/" + MO + "/" + YR + WS + HR + ":" + MS,
+     3, 2, 1, 4, 5, 0, 0, 0],
+    [DY + "/" + MO + "/" + YR, 3, 2, 1, 0, 0, 0, 0, 0],
+    [ABBR + WS + DY + "," + WS + YR + WS + HR12 + ":" + MS +
+     WS + AP, 3, MONTH_ABBR, 2, 4, 5, 0, 1, 6],
+    [ABBR + WS + DY + "," + WS + YR, 3, MONTH_ABBR, 2, 0, 0, 0, 1, 0],
+    [FULL + WS + DY + "," + WS + YR + WS + HR12 + ":" + MS +
+     WS + AP, 3, MONTH_FULL, 2, 4, 5, 0, 1, 6],
+    [FULL + WS + DY + "," + WS + YR, 3, MONTH_FULL, 2, 0, 0, 0, 1, 0],
+    [YR + "/" + MO + "/" + DY + WS + HR + ":" + MS,
+     1, 2, 3, 4, 5, 0, 0, 0],
+    [YR + "/" + MO + "/" + DY, 1, 2, 3, 0, 0, 0, 0, 0],
+    [DY + "-" + ABBR + "-" + YR + WS + HR + ":" + MS,
+     3, MONTH_ABBR, 1, 4, 5, 0, 2, 0],
+    [DY + "-" + ABBR + "-" + YR, 3, MONTH_ABBR, 1, 0, 0, 0, 2, 0]
+  ];
+  for (var i = 0; i < specs.length; i++) {
+    var spec = specs[i];
+    var m = new RegExp("^" + spec[0] + "$", "iu").exec(text);
+    if (!m) continue;
+    var month = typeof spec[2] === "number"
+      ? parseInt(m[spec[2]], 10)
+      : spec[2][m[spec[7]].toLowerCase()];
+    var hour = spec[4] ? parseInt(m[spec[4]], 10) : 0;
+    if (spec[8]) {
+      var ampm = m[spec[8]].toLowerCase();
+      if (ampm === "pm" && hour !== 12) hour += 12;
+      if (ampm === "am" && hour === 12) hour = 0;
+    }
+    var r = makeDateTime(
+      parseInt(m[spec[1]], 10), month,
+      parseInt(pyStrip(m[spec[3]]), 10), hour,
+      spec[5] ? parseInt(m[spec[5]], 10) : 0,
+      spec[6] ? parseInt(m[spec[6]], 10) : 0);
+    if (r) return r;
+  }
+  return null;
+}
+function parseDate(value) {
+  var text = pyStrip(value || "");
+  if (!text) return null;
+  var candidate = text.endsWith("Z")
+    ? text.split("Z").join("+00:00") : text;
+  var parsed = parseIsoformat(candidate);
+  if (parsed === null) parsed = parseStrptimeFormats(text);
+  return parsed;
+}
+
+// Python float() for the strings the CLI feeds it.
+function parsePyFloat(text) {
+  var t = foldDigits(pyStrip(text));
+  if (/^[+-]?(inf(inity)?|nan)$/i.test(t)) {
+    if (/nan/i.test(t)) return NaN;
+    return t[0] === "-" ? -Infinity : Infinity;
+  }
+  if (!/^[+-]?(?:\d(?:_?\d)*(?:\.(?:\d(?:_?\d)*)?)?|\.\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?$/
+        .test(t))
+    return null;
+  return Number(t.split("_").join(""));
+}
+function parseMoney(value) {
+  var text = pyStrip(value || "");
+  if (!text) return null;
+  if (["free", "complimentary", "comp", "no charge", "-"]
+        .indexOf(text.toLowerCase()) >= 0)
+    return 0.0;
+  var negative = false;
+  if (text.startsWith("(") && text.endsWith(")")) {
+    negative = true;
+    text = pyStrip(text.slice(1, -1));
+  }
+  text = text.replace(
+    /(?<![\p{L}\p{N}_])(?:usd|eur|gbp|cad|aud)(?![\p{L}\p{N}_])/giu, "");
+  text = text.split("$").join("").split("€").join("")
+             .split("£").join("").split(",").join("");
+  text = pyStrip(text);
+  if (text.startsWith("+")) text = text.slice(1);
+  var amount = parsePyFloat(text);
+  if (amount === null) return "invalid";
+  return negative ? -amount : amount;
+}
+function parseIntValue(value) {
+  var text = pyStrip(value || "");
+  if (!text) return null;
+  var amount = parsePyFloat(text.split(",").join(""));
+  if (amount === null) return "invalid";
+  if (Number.isNaN(amount))
+    throw FatalError("ValueError: cannot convert float NaN to integer");
+  if (!isFinite(amount))
+    throw FatalError(
+      "OverflowError: cannot convert float infinity to integer");
+  return BigInt(Math.trunc(amount));
+}
+function parseBool(value) {
+  var text = pyStrip(value || "").toLowerCase();
+  if (TRUE_WORDS.indexOf(text) >= 0) return true;
+  if (FALSE_WORDS.indexOf(text) >= 0) return false;
+  return "invalid";
+}
+function normalizeStatus(value) {
+  var text = pyStrip(value || "").toLowerCase()
+               .replace(PY_WS_RE_G, " ");
+  return Object.prototype.hasOwnProperty.call(STATUS_ALIASES, text)
+    ? STATUS_ALIASES[text] : null;
+}
+function validEmail(value) {
+  return EMAIL_RE.test(pyStrip(value || ""));
+}
+function editDistance(a, b) {
+  var aa = Array.from(a), bb = Array.from(b);
+  if (Math.abs(aa.length - bb.length) > 2) return 3;
+  var previous = [];
+  for (var j = 0; j <= bb.length; j++) previous.push(j);
+  for (var i = 1; i <= aa.length; i++) {
+    var current = [i];
+    for (var k = 1; k <= bb.length; k++) {
+      current.push(Math.min(
+        previous[k] + 1, current[k - 1] + 1,
+        previous[k - 1] + (aa[i - 1] !== bb[k - 1] ? 1 : 0)));
+    }
+    previous = current;
+  }
+  return previous[bb.length];
+}
+function typoDomain(domain) {
+  domain = (domain || "").toLowerCase();
+  if (COMMON_DOMAINS.indexOf(domain) >= 0 ||
+      SAFE_DOMAINS.has(domain))
+    return null;
+  for (var i = 0; i < COMMON_DOMAINS.length; i++) {
+    if (editDistance(domain, COMMON_DOMAINS[i]) <= 2)
+      return COMMON_DOMAINS[i];
+  }
+  return null;
+}
+function moneyText(amount) {
+  if (amount === null || amount === undefined) return "blank";
+  if (Number.isNaN(amount))
+    throw FatalError("ValueError: cannot convert float NaN to integer");
+  if (!isFinite(amount))
+    throw FatalError(
+      "OverflowError: cannot convert float infinity to integer");
+  if (amount === Math.trunc(amount))
+    return "$" + BigInt(amount).toString();
+  return "$" + formatFixedPy(amount, 2);
+}
+function normalizeHeader(header) {
+  var text = pyStrip(header || "").toLowerCase();
+  text = text.split("#").join(" ");
+  text = text.replace(/[_\-()\[\]:.]/g, " ");
+  return pyStrip(text.replace(PY_WS_RE_G, " "));
+}
+var ALIAS_MAP = (function () {
+  var map = new Map();
+  Object.keys(FIELD_ALIASES).forEach(function (field) {
+    FIELD_ALIASES[field].forEach(function (alias) {
+      var key = normalizeHeader(alias);
+      if (!map.has(key)) map.set(key, field);
+    });
+  });
+  return map;
+})();
+
+// CPython csv module semantics, comma delimiter. A bare CR in
+// an unquoted field and a field past the 131072 character
+// limit are fatal, as in the CLI.
+function parseNextRecord(text, pos) {
+  if (pos >= text.length) return null;
+  var row = [], field = "", fieldCp = 0;
+  var state = 0, touched = false;
+  function append(ch) {
+    field += ch;
+    var code = ch.charCodeAt(0);
+    if (code < 0xDC00 || code > 0xDFFF) fieldCp++;
+    if (fieldCp > 131072)
+      throw FatalError("field larger than field limit (131072)");
+  }
+  function endField() { row.push(field); field = ""; fieldCp = 0; }
+  function finish(nextPos) {
+    if (!touched && row.length === 0 && field === "")
+      return { cells: [], nextPos: nextPos };
+    endField();
+    return { cells: row, nextPos: nextPos };
+  }
+  for (var i = pos; i < text.length; i++) {
+    var ch = text[i];
+    if (state === 2) {
+      if (ch === '"') state = 3; else append(ch);
+      continue;
+    }
+    if (state === 3) {
+      if (ch === '"') { append('"'); state = 2; continue; }
+      state = 1;
+    }
+    if (ch === ",") {
+      endField(); state = 0; touched = true; continue;
+    }
+    if (ch === "\r" || ch === "\n") {
+      if (ch === "\r") {
+        if (i + 1 < text.length && text[i + 1] !== "\n")
+          throw FatalError(
+            "new-line character seen in unquoted field - " +
+            "do you need to open the file with newline=''?");
+        return finish(i + 1 < text.length ? i + 2 : i + 1);
+      }
+      return finish(i + 1);
+    }
+    if (state === 0 && ch === '"') {
+      state = 2; touched = true; continue;
+    }
+    append(ch); state = 1; touched = true;
+  }
+  return finish(text.length);
+}
+function readRows(text) {
+  if (text.startsWith("\ufeff")) text = text.slice(1);
+  if (!pyStrip(text)) throw FatalError("file is empty");
+  var rows = [], pos = 0, record;
+  while ((record = parseNextRecord(text, pos)) !== null) {
+    rows.push(record.cells);
+    pos = record.nextPos;
+  }
+  if (!rows.length) throw FatalError("file is empty");
+  return rows;
+}
+function mapHeaders(headers, questionColumns) {
+  var forced = new Set((questionColumns || []).map(normalizeHeader));
+  var fieldByIndex = new Map(), questionByIndex = new Map();
+  var present = new Set();
+  headers.forEach(function (header, index) {
+    var normalized = normalizeHeader(header);
+    if (forced.has(normalized)) {
+      questionByIndex.set(index, pyStrip(header));
+      return;
+    }
+    var field = ALIAS_MAP.get(normalized);
+    if (field && !present.has(field)) {
+      fieldByIndex.set(index, field);
+      present.add(field);
+      return;
+    }
+    if (field) return;
+    var raw = pyStrip(header || "");
+    if (raw.indexOf("?") >= 0 ||
+        normalized.startsWith("question") ||
+        normalized.startsWith("answer"))
+      questionByIndex.set(index, raw);
+  });
+  return [fieldByIndex, questionByIndex, present];
+}
+function Finding(severity, code, row, message) {
+  return { severity: severity, code: code, row: row,
+           message: message };
+}
+function joinName(raw, full, first, last) {
+  if (raw[full]) return raw[full];
+  return [raw[first] || "", raw[last] || ""]
+    .filter(function (part) { return part; }).join(" ");
+}
+function buildAttendee(rowNumber, raw, answers, findings) {
+  var a = { row: rowNumber, raw: raw, answers: answers };
+  a.name = joinName(raw, "attendee_name", "attendee_first",
+                    "attendee_last");
+  a.buyer_name = joinName(raw, "buyer_name", "buyer_first",
+                          "buyer_last");
+  a.email = pyStrip(raw.attendee_email || "").toLowerCase();
+  a.buyer_email = pyStrip(raw.buyer_email || "").toLowerCase();
+  a.order_id = raw.order_id || "";
+  a.attendee_id = raw.attendee_id || "";
+  a.ticket_type = raw.ticket_type || "";
+  a.event_name = raw.event_name || "";
+  a.phone = raw.phone || "";
+  DATE_FIELDS.forEach(function (field) {
+    var value = raw[field] || "";
+    var parsed = parseDate(value);
+    a[field] = parsed;
+    if (value && parsed === null) {
+      findings.push(Finding(
+        "error", "invalid_date", rowNumber,
+        "row " + rowNumber + ": unreadable " +
+        FIELD_LABELS[field] + " " + pyRepr(value)));
+    }
+  });
+  ["ticket_price", "order_total"].forEach(function (field) {
+    var value = parseMoney(raw[field] || "");
+    a[field] = value;
+    if (value === "invalid") {
+      findings.push(Finding(
+        "error", "invalid_price", rowNumber,
+        "row " + rowNumber + ": unreadable " +
+        field.split("_").join(" ") + " " +
+        pyRepr(raw[field] || "")));
+      a[field] = null;
+    }
+  });
+  var quantity = parseIntValue(raw.quantity || "");
+  a.quantity = quantity;
+  if (quantity === "invalid") {
+    findings.push(Finding(
+      "error", "invalid_quantity", rowNumber,
+      "row " + rowNumber + ": unreadable quantity " +
+      pyRepr(raw.quantity || "")));
+    a.quantity = null;
+  }
+  var capacity = parseIntValue(raw.capacity || "");
+  a.capacity = typeof capacity === "bigint" ? capacity : null;
+  var status = normalizeStatus(raw.status || "");
+  a.status_raw = raw.status || "";
+  a.status = status;
+  if (status === null) {
+    a.status = "attending";
+    findings.push(Finding(
+      "warning", "unknown_status", rowNumber,
+      "row " + rowNumber + ": unknown status " +
+      pyRepr(raw.status || "") + ", treated as attending"));
+  }
+  var checked = parseBool(raw.checked_in || "");
+  a.checked_in_flag = checked;
+  if (checked === "invalid") {
+    findings.push(Finding(
+      "error", "invalid_checked_in", rowNumber,
+      "row " + rowNumber + ": unreadable checked-in flag " +
+      pyRepr(raw.checked_in || "")));
+    checked = null;
+  }
+  a.checked_in = !!checked ||
+    a.status === "checked-in" || a.status === "attended";
+  var refunded = parseBool(raw.refunded || "");
+  a.refunded = !!refunded || a.status === "refunded";
+  if (a.refunded && a.status === "attending")
+    a.status = "refunded";
+  a.dead = DEAD_STATUSES.indexOf(a.status) >= 0 || a.refunded;
+  a.live = !a.dead && LIVE_STATUSES.indexOf(a.status) >= 0;
+  return a;
+}
+function parseCsvText(text, opts) {
+  var rows = readRows(text);
+  var headers = rows[0];
+  var mapped = mapHeaders(headers, opts.question_columns);
+  var fieldByIndex = mapped[0], questionByIndex = mapped[1];
+  var present = mapped[2];
+  if (!present.has("attendee_email") &&
+      !present.has("order_id") && !present.has("ticket_type")) {
+    throw FatalError(
+      "no Attendee Email, Order #, or Ticket Type " +
+      "column found; is this an Eventbrite attendee export?");
+  }
+  if (questionByIndex.size) present.add("custom_questions");
+  var attendees = [], findings = [], dataRows = 0;
+  for (var offset = 2; offset <= rows.length; offset++) {
+    var row = rows[offset - 1];
+    if (!row.some(function (cell) { return pyStrip(cell); }))
+      continue;
+    dataRows++;
+    if (row.length !== headers.length) {
+      findings.push(Finding(
+        "error", "malformed_row", offset,
+        "row " + offset + " has " + row.length +
+        " fields, the header has " + headers.length +
+        "; row skipped"));
+      continue;
+    }
+    var raw = {};
+    fieldByIndex.forEach(function (field, index) {
+      raw[field] = pyStrip(row[index]);
+    });
+    var answers = new Map();
+    questionByIndex.forEach(function (question, index) {
+      answers.set(question, pyStrip(row[index]));
+    });
+    attendees.push(buildAttendee(offset, raw, answers, findings));
+  }
+  return { attendees: attendees, findings: findings,
+           present: present, dataRows: dataRows };
+}
+
+function subject(a) {
+  if (a.name) return a.name;
+  if (a.email) return a.email;
+  if (a.order_id) return "order " + a.order_id;
+  return "row " + a.row;
+}
+function mostCommonDate(attendees, field) {
+  var values = attendees.map(function (a) { return a[field]; })
+                        .filter(function (v) { return v; });
+  return values.length ? mostCommonValue(values) : null;
+}
+function expectedPrice(ticketType, opts) {
+  var lowered = new Map();
+  opts.ticket_prices.forEach(function (price, name) {
+    lowered.set(name.toLowerCase(), price);
+  });
+  var key = pyStrip(ticketType).toLowerCase();
+  return lowered.has(key) ? lowered.get(key) : null;
+}
+function audit(attendees, present, asOf, opts) {
+  var findings = [];
+  function add(severity, code, row, message) {
+    findings.push(Finding(severity, code, row, message));
+  }
+  var live = attendees.filter(function (a) { return a.live; });
+  var eventStart = mostCommonDate(attendees, "event_start");
+  var eventOver = !!(eventStart &&
+                     asOf.totalUs > eventStart.totalUs);
+  var namePresent = present.has("attendee_name") ||
+    present.has("attendee_first") || present.has("attendee_last");
+
+  attendees.forEach(function (a) {
+    var row = a.row, who = subject(a);
+    if (present.has("attendee_email")) {
+      if (!a.email) {
+        if (a.live) {
+          add("error", "missing_email", row,
+              "row " + row + ": " + who +
+              " has no attendee email, so no ticket or " +
+              "reminder can reach them");
+        }
+      } else if (!validEmail(a.email)) {
+        add("error", "invalid_email", row,
+            "row " + row + ": attendee email " +
+            pyRepr(a.email) + " is not a valid address");
+      } else if (a.live) {
+        var at = a.email.indexOf("@");
+        var local = a.email.slice(0, at);
+        var domain = a.email.slice(at + 1);
+        if (DISPOSABLE_DOMAINS.has(domain)) {
+          add("warning", "disposable_email", row,
+              "row " + row + ": " + who +
+              " registered with disposable domain " + domain);
+        }
+        var typo = typoDomain(domain);
+        if (typo) {
+          add("warning", "typo_email", row,
+              "row " + row + ": " + who + " email domain " +
+              domain + " looks like a typo of " + typo);
+        }
+        if (ROLE_LOCALPARTS.has(local)) {
+          add("warning", "role_email", row,
+              "row " + row + ": " + who +
+              " registered with role address " + a.email +
+              ", reminders may go to a shared inbox");
+        }
+      }
+    }
+    if (present.has("buyer_email") && a.buyer_email &&
+        !validEmail(a.buyer_email)) {
+      add("error", "invalid_buyer_email", row,
+          "row " + row + ": buyer email " +
+          pyRepr(a.buyer_email) + " is not a valid address");
+    }
+    if (namePresent && a.live && !a.name) {
+      add("error", "missing_name", row,
+          "row " + row + ": attendee on order " +
+          (a.order_id || "?") +
+          " has no name for the door list");
+    } else if (a.live &&
+               PLACEHOLDER_NAMES.has(pyStrip(a.name).toLowerCase())) {
+      add("warning", "placeholder_name", row,
+          "row " + row + ": attendee name " + pyRepr(a.name) +
+          " looks like a placeholder");
+    }
+    if (present.has("phone") && a.live) {
+      if (!a.phone) {
+        add("warning", "missing_phone", row,
+            "row " + row + ": " + who + " has no phone number");
+      } else if (Array.from(a.phone).filter(function (ch) { return /\p{Nd}/u.test(ch); }).length < 7) {
+        add("warning", "invalid_phone", row,
+            "row " + row + ": " + who + " phone " +
+            pyRepr(a.phone) + " has too few digits");
+      }
+    }
+    if (a.dead && a.checked_in) {
+      add("error", "checked_in_dead_ticket", row,
+          "row " + row + ": " + who + " is " + a.status +
+          " but marked checked in; a refunded or canceled " +
+          "ticket got in, or the refund was recorded " +
+          "after entry");
+    } else if (a.dead) {
+      add("warning", "dead_ticket_listed", row,
+          "row " + row + ": " + who + " is " + a.status +
+          " but still on this export; keep them off the " +
+          "door list");
+    }
+    if (a.status === "no-show" && a.checked_in) {
+      add("error", "no_show_checked_in", row,
+          "row " + row + ": " + who +
+          " is marked no-show and checked in at the same time");
+    }
+    if (a.status === "attended" && a.checked_in_flag === false) {
+      add("warning", "attended_not_checked_in", row,
+          "row " + row + ": " + who +
+          " is marked attended but the checked-in flag says no");
+    }
+    if (a.checked_in && eventStart &&
+        asOf.totalUs < eventStart.totalUs && a.live) {
+      add("warning", "checked_in_before_event", row,
+          "row " + row + ": " + who +
+          " is checked in before the event starts; test " +
+          "check-in or wrong event export");
+    }
+    if (a.order_date && a.event_start) {
+      var lateUs = a.order_date.totalUs - a.event_start.totalUs;
+      if (!isFinite(opts.late_registration_hours))
+        throw FatalError(Number.isNaN(opts.late_registration_hours)
+          ? "ValueError: cannot convert float NaN to integer"
+          : "OverflowError: Python int too large to convert " +
+            "to C int");
+      var graceUs = BigInt(formatFixedPy(
+        opts.late_registration_hours * 3600000000, 0));
+      if (a.event_end &&
+          a.order_date.totalUs > a.event_end.totalUs) {
+        add("error", "registered_after_event", row,
+            "row " + row + ": " + who + " registered " +
+            fmtDt(a.order_date) + ", after the event ended " +
+            fmtDt(a.event_end));
+      } else if (lateUs > graceUs) {
+        add("warning", "late_registration", row,
+            "row " + row + ": " + who + " registered " +
+            fmtDt(a.order_date) + ", after the event start " +
+            fmtDt(a.event_start) + "; door sale or wrong event");
+      }
+    }
+    if (a.order_date && a.order_date.totalUs > asOf.totalUs &&
+        a.live) {
+      add("warning", "future_registration", row,
+          "row " + row + ": " + who + " order date " +
+          fmtDt(a.order_date) + " is after the audit date " +
+          fmtDt(asOf));
+    }
+    if (a.checked_in_date && a.order_date &&
+        a.checked_in_date.totalUs < a.order_date.totalUs) {
+      add("error", "checked_in_before_order", row,
+          "row " + row + ": " + who + " checked in " +
+          fmtDt(a.checked_in_date) + ", before ordering " +
+          fmtDt(a.order_date));
+    }
+    var price = a.ticket_price;
+    if (price !== null && price < 0) {
+      add("error", "negative_price", row,
+          "row " + row + ": " + who +
+          " ticket price is negative (" + moneyText(price) + ")");
+    }
+    if (price !== null && a.ticket_type) {
+      var loweredType = a.ticket_type.toLowerCase();
+      var namedFree = loweredType.indexOf("free") >= 0 ||
+        loweredType.indexOf("complimentary") >= 0;
+      if (namedFree && price > 0) {
+        add("warning", "free_ticket_priced", row,
+            "row " + row + ": ticket type " +
+            pyRepr(a.ticket_type) + " sounds free but " + who +
+            " paid " + moneyText(price));
+      } else if (!namedFree && price === 0 && a.live) {
+        add("warning", "paid_ticket_zero_price", row,
+            "row " + row + ": " + who + " holds " +
+            pyRepr(a.ticket_type) +
+            " at $0; comp, promo, or a pricing mistake");
+      }
+      var expected = expectedPrice(a.ticket_type, opts);
+      if (expected !== null &&
+          Math.abs(price - expected) > opts.price_tolerance) {
+        add("error", "ticket_price_mismatch", row,
+            "row " + row + ": " + who + " paid " +
+            moneyText(price) + " for " + pyRepr(a.ticket_type) +
+            ", expected " + moneyText(expected));
+      }
+    }
+    if (present.has("ticket_type") && a.live && !a.ticket_type) {
+      add("warning", "missing_ticket_type", row,
+          "row " + row + ": " + who + " has no ticket type");
+    }
+    if (a.quantity !== null && a.quantity <= 0n && a.live) {
+      add("error", "order_no_attendees", row,
+          "row " + row + ": order " + (a.order_id || "?") +
+          " has quantity " + a.quantity.toString() +
+          " but a live attendee row");
+    }
+    if (a.live) {
+      a.answers.forEach(function (answer, question) {
+        if (!answer) {
+          add("warning", "missing_answer", row,
+              "row " + row + ": " + who + " left " +
+              pyRepr(question) + " blank");
+        }
+      });
+    }
+  });
+
+  auditDuplicates(attendees, live, opts, add);
+  auditOrders(attendees, present, opts, add);
+  auditTicketTypes(live, present, opts, eventOver, add);
+  auditCapacity(attendees, live, opts, add);
+  return findings;
+}
+function rowsText(group) {
+  return group.map(function (a) { return String(a.row); }).join(", ");
+}
+function auditDuplicates(attendees, live, opts, add) {
+  var byId = groupBy(attendees, function (a) {
+    return a.attendee_id || null;
+  });
+  sortedEntries(byId).forEach(function (entry) {
+    var group = entry[1];
+    if (group.length > 1) {
+      add("error", "duplicate_attendee_id", group[0].row,
+          "attendee id " + entry[0] + " appears " +
+          group.length + " times (rows " + rowsText(group) +
+          "); the same ticket can be scanned twice");
+    }
+  });
+  var byPerson = new Map();
+  live.forEach(function (a) {
+    if (a.email && a.name) {
+      var key = JSON.stringify(
+        [a.email, pyStrip(a.name).toLowerCase(),
+         pyStrip(a.ticket_type).toLowerCase()]);
+      if (!byPerson.has(key)) byPerson.set(key, []);
+      byPerson.get(key).push(a);
+    }
+  });
+  Array.from(byPerson.entries()).sort(function (x, y) {
+    var a = JSON.parse(x[0]), b = JSON.parse(y[0]);
+    for (var i = 0; i < 3; i++) {
+      var c = cmpPyStr(a[i], b[i]);
+      if (c) return c;
+    }
+    return 0;
+  }).forEach(function (entry) {
+    var key = JSON.parse(entry[0]), group = entry[1];
+    if (group.length > 1) {
+      add("warning", "duplicate_attendee", group[0].row,
+          group[0].name + " (" + key[0] + ") holds " +
+          group.length + " live " + (key[2] || "ticket") +
+          " registrations (rows " + rowsText(group) +
+          "); duplicate signup or seats bought under one name");
+    }
+  });
+  var byEmail = groupBy(live, function (a) {
+    return a.email || null;
+  });
+  sortedEntries(byEmail).forEach(function (entry) {
+    var email = entry[0], group = entry[1];
+    var limit = opts.max_tickets_per_email;
+    if (limit && BigInt(group.length) > limit) {
+      add("warning", "many_tickets_one_email", group[0].row,
+          email + " holds " + group.length +
+          " live tickets, over the limit of " +
+          limit.toString() +
+          "; group order, or one person hoarding free seats");
+    }
+    var names = new Set(group.filter(function (a) { return a.name; })
+      .map(function (a) { return pyStrip(a.name).toLowerCase(); }));
+    if (names.size > 1 && group.length > 1) {
+      var originals = new Set(
+        group.filter(function (a) { return a.name; })
+             .map(function (a) { return a.name; }));
+      add("warning", "email_multiple_names", group[0].row,
+          email + " is registered under " + names.size +
+          " different names (" +
+          sortedStrs(originals).join(", ") +
+          "); reminders reach one inbox for all of them");
+    }
+  });
+  var seen = new Map();
+  live.forEach(function (a) {
+    if (!a.email) return;
+    var priceKey = a.ticket_price === null ? "null"
+      : (Number.isNaN(a.ticket_price) ? "nan" + a.row
+         : String(a.ticket_price === 0 ? 0 : a.ticket_price));
+    var key = JSON.stringify(
+      [a.email, pyStrip(a.name).toLowerCase(),
+       pyStrip(a.ticket_type).toLowerCase(), priceKey]);
+    if (seen.has(key) && seen.get(key).order_id !== a.order_id &&
+        a.order_id) {
+      add("warning", "duplicate_registration", a.row,
+          "row " + a.row + " repeats row " + seen.get(key).row +
+          " exactly (" + (a.name || a.email) + ", " +
+          (a.ticket_type || "ticket") +
+          ") under a different order");
+    } else if (!seen.has(key)) {
+      seen.set(key, a);
+    }
+  });
+}
+function auditOrders(attendees, present, opts, add) {
+  var byOrder = groupBy(attendees, function (a) {
+    return a.order_id || null;
+  });
+  sortedEntries(byOrder).forEach(function (entry) {
+    var orderId = entry[0], group = entry[1];
+    var buyers = new Set(group.map(function (a) {
+      return a.buyer_email;
+    }).filter(function (v) { return v; }));
+    if (buyers.size > 1) {
+      add("error", "order_multiple_buyers", group[0].row,
+          "order " + orderId + " has " + buyers.size +
+          " different buyers (" +
+          sortedStrs(buyers).join(", ") +
+          "); merged export or reused order number");
+    }
+    if (present.has("attendee_id") && present.has("quantity")) {
+      var quantities = new Set(group.map(function (a) {
+        return a.quantity;
+      }).filter(function (v) { return v !== null; }));
+      if (quantities.size > 1) {
+        add("warning", "order_quantity_varies", group[0].row,
+            "order " + orderId +
+            " rows disagree on quantity (" +
+            Array.from(quantities)
+              .sort(function (x, y) {
+                return x < y ? -1 : (x > y ? 1 : 0);
+              })
+              .map(function (q) { return q.toString(); })
+              .join(", ") + ")");
+      } else if (quantities.size === 1) {
+        var quantity = Array.from(quantities)[0];
+        if (quantity !== BigInt(group.length)) {
+          add("error", "quantity_mismatch", group[0].row,
+              "order " + orderId + " says quantity " +
+              quantity.toString() + " but has " +
+              group.length +
+              " attendee rows; attendees are missing from " +
+              "the export or the order was partly refunded");
+        }
+      }
+    }
+    var totals = new Set(group.map(function (a) {
+      return a.order_total;
+    }).filter(function (v) { return v !== null; }));
+    var prices = group.map(function (a) { return a.ticket_price; });
+    if (totals.size === 1 &&
+        prices.every(function (p) { return p !== null; }) &&
+        group.length > 0) {
+      var total = Array.from(totals)[0];
+      var summed = prices.reduce(function (s, p) { return s + p; }, 0);
+      var tolerance = Math.max(opts.price_tolerance,
+                               0.02 * Math.abs(total));
+      if (Math.abs(total - summed) > tolerance) {
+        add("warning", "order_total_mismatch", group[0].row,
+            "order " + orderId + " total is " +
+            moneyText(total) + " but its ticket prices sum to " +
+            moneyText(summed) +
+            "; fees, a discount, or a partial refund");
+      }
+    }
+  });
+  attendees.forEach(function (a) {
+    if (a.order_id && !a.name && !a.email && a.live) {
+      add("error", "order_no_attendees", a.row,
+          "row " + a.row + ": order " + a.order_id +
+          " has no attendee name or email; nobody can be " +
+          "checked in against it");
+    }
+  });
+}
+function auditTicketTypes(live, present, opts, eventOver, add) {
+  var byType = groupBy(live, function (a) {
+    return a.ticket_type || null;
+  });
+  sortedEntries(byType).forEach(function (entry) {
+    var ticket = entry[0], group = entry[1];
+    var prices = Array.from(new Set(group.map(function (a) {
+      return a.ticket_price;
+    }).filter(function (v) { return v !== null; })))
+      .sort(function (x, y) { return x < y ? -1 : (x > y ? 1 : 0); });
+    if (prices.length > 1 &&
+        prices[prices.length - 1] - prices[0] >
+          opts.price_tolerance) {
+      add("warning", "ticket_price_variance", group[0].row,
+          "ticket type " + pyRepr(ticket) + " sold at " +
+          prices.length + " prices (" +
+          prices.map(moneyText).join(", ") +
+          "); early bird tiers, promo codes, or a price " +
+          "edited mid-sale");
+    }
+  });
+  if (!eventOver || (!present.has("checked_in") &&
+                     !present.has("status")))
+    return;
+  sortedEntries(byType).forEach(function (entry) {
+    var ticket = entry[0], group = entry[1];
+    if (BigInt(group.length) < opts.min_group) return;
+    var noShows = group.filter(function (a) {
+      return !a.checked_in;
+    }).length;
+    var rate = noShows / group.length;
+    if (rate >= opts.no_show_threshold) {
+      add("warning", "high_no_show", group[0].row,
+          "ticket type " + pyRepr(ticket) + ": " + noShows +
+          " of " + group.length +
+          " attendees never checked in (" +
+          formatFixedPy(rate * 100, 0) +
+          "% no-show); overbook it, remind harder, or " +
+          "charge for it");
+    }
+  });
+  var free = live.filter(function (a) {
+    return a.ticket_price === 0;
+  });
+  var paid = live.filter(function (a) {
+    return a.ticket_price !== null && a.ticket_price > 0;
+  });
+  if (BigInt(free.length) >= opts.min_group &&
+      BigInt(paid.length) >= opts.min_group) {
+    var freeRate = free.filter(function (a) {
+      return !a.checked_in;
+    }).length / free.length;
+    var paidRate = paid.filter(function (a) {
+      return !a.checked_in;
+    }).length / paid.length;
+    if (freeRate - paidRate >= 0.30) {
+      add("warning", "free_no_show_gap", free[0].row,
+          "free tickets no-showed at " +
+          formatFixedPy(freeRate * 100, 0) +
+          "% against " + formatFixedPy(paidRate * 100, 0) +
+          "% for paid tickets; free registrations are " +
+          "inflating the headcount");
+    }
+  }
+}
+function auditCapacity(attendees, live, opts, add) {
+  var capacity = opts.capacity;
+  if (capacity === null || capacity === undefined) {
+    var values = attendees.map(function (a) { return a.capacity; })
+      .filter(function (v) { return v; });
+    capacity = values.length
+      ? values.reduce(function (m, v) { return v > m ? v : m; })
+      : null;
+  }
+  if (!capacity) return;
+  var registered = live.length;
+  if (BigInt(registered) > capacity) {
+    add("error", "over_capacity", 0,
+        registered + " live registrations against a " +
+        "capacity of " + capacity.toString() + "; " +
+        (BigInt(registered) - capacity).toString() +
+        " people have a ticket and no seat");
+  } else if (registered >= 0.95 * Number(capacity)) {
+    add("warning", "near_capacity", 0,
+        registered + " live registrations against a " +
+        "capacity of " + capacity.toString() + " (" +
+        formatFixedPy(100 * registered / Number(capacity), 0) +
+        "% full)");
+  }
+}
+
+function summarize(attendees, findings, dataRows) {
+  var errors = findings.filter(function (f) {
+    return f.severity === "error";
+  }).length;
+  var warnings = findings.filter(function (f) {
+    return f.severity === "warning";
+  }).length;
+  var total = attendees.length;
+  var health = total === 0 ? 100 : Math.max(0, Number(
+    formatFixedPy(100 - (100 * errors + 20 * warnings) / total, 0)));
+  var live = attendees.filter(function (a) { return a.live; });
+  var eventNames = attendees.map(function (a) {
+    return a.event_name;
+  }).filter(function (v) { return v; });
+  var groups = groupBy(live, function (a) {
+    return a.ticket_type || "(no ticket type)";
+  });
+  var byTicket = new Map();
+  sortedEntries(groups).forEach(function (entry) {
+    var group = entry[1];
+    var checked = group.filter(function (a) {
+      return a.checked_in;
+    }).length;
+    var prices = group.map(function (a) { return a.ticket_price; })
+      .filter(function (v) { return v !== null; });
+    byTicket.set(entry[0], {
+      registrations: group.length,
+      checked_in: checked,
+      no_show_rate: new PyFloat(pyRound(
+        group.length ? 1 - checked / group.length : 0, 4)),
+      revenue: prices.length
+        ? new PyFloat(pyRound(
+            prices.reduce(function (s, p) { return s + p; }, 0), 2))
+        : 0
+    });
+  });
+  var livePrices = live.map(function (a) { return a.ticket_price; })
+    .filter(function (v) { return v !== null; });
+  var start = mostCommonDate(attendees, "event_start");
+  var codeCounts = new Map();
+  findings.forEach(function (f) {
+    codeCounts.set(f.code, (codeCounts.get(f.code) || 0) + 1);
+  });
+  var findingsByCode = new Map();
+  sortedStrs(codeCounts.keys()).forEach(function (code) {
+    findingsByCode.set(code, codeCounts.get(code));
+  });
+  return {
+    rows: dataRows,
+    attendees: total,
+    live_registrations: live.length,
+    orders: new Set(attendees.map(function (a) {
+      return a.order_id;
+    }).filter(function (v) { return v; })).size,
+    checked_in: live.filter(function (a) {
+      return a.checked_in;
+    }).length,
+    refunded_or_canceled: attendees.filter(function (a) {
+      return a.dead;
+    }).length,
+    waitlisted: attendees.filter(function (a) {
+      return a.status === "waitlisted";
+    }).length,
+    unique_emails: new Set(live.map(function (a) {
+      return a.email;
+    }).filter(function (v) { return v; })).size,
+    free_registrations: live.filter(function (a) {
+      return a.ticket_price === 0;
+    }).length,
+    paid_registrations: live.filter(function (a) {
+      return a.ticket_price !== null && a.ticket_price > 0;
+    }).length,
+    ticket_revenue: livePrices.length
+      ? new PyFloat(pyRound(
+          livePrices.reduce(function (s, p) { return s + p; }, 0), 2))
+      : 0,
+    event_name: eventNames.length
+      ? mostCommonValue(eventNames) : null,
+    event_start: start ? fmtDt(start) : null,
+    errors: errors,
+    warnings: warnings,
+    health: health,
+    by_ticket_type: byTicket,
+    findings_by_code: findingsByCode
+  };
+}
+function revenueValue(v) {
+  return v instanceof PyFloat ? v.value : v;
+}
+function renderText(summary, findings, opts, asOf) {
+  var lines = [];
+  lines.push("Eventbrite attendee audit");
+  lines.push("=========================");
+  if (summary.event_name)
+    lines.push("Event: " + summary.event_name);
+  if (summary.event_start)
+    lines.push("Event start: " + summary.event_start);
+  lines.push("Audit date: " + fmtDt(asOf));
+  lines.push("Rows: " + summary.rows + " (" +
+             summary.attendees + " attendees parsed)");
+  lines.push("Live registrations: " +
+             summary.live_registrations + " across " +
+             summary.orders + " orders, " +
+             summary.unique_emails + " unique emails");
+  lines.push("Checked in: " + summary.checked_in +
+             ", refunded or canceled: " +
+             summary.refunded_or_canceled + ", waitlisted: " +
+             summary.waitlisted);
+  lines.push("Free registrations: " +
+             summary.free_registrations + ", paid: " +
+             summary.paid_registrations + ", ticket revenue: " +
+             moneyText(revenueValue(summary.ticket_revenue)));
+  lines.push("Health score: " + summary.health + "/100");
+  lines.push("Errors: " + summary.errors + ", warnings: " +
+             summary.warnings);
+  if (summary.by_ticket_type.size) {
+    lines.push("");
+    lines.push("By ticket type (live registrations)");
+    summary.by_ticket_type.forEach(function (stats, ticket) {
+      lines.push("  " + ticket + ": " + stats.registrations +
+                 " registered, " + stats.checked_in +
+                 " checked in, " +
+                 formatFixedPy(
+                   revenueValue(stats.no_show_rate) * 100, 0) +
+                 "% no-show, " +
+                 moneyText(revenueValue(stats.revenue)) +
+                 " revenue");
+    });
+  }
+  if (summary.findings_by_code.size) {
+    lines.push("");
+    lines.push("Findings by code");
+    summary.findings_by_code.forEach(function (count, code) {
+      lines.push("  " + code + ": " + count);
+    });
+  }
+  if (findings.length) {
+    lines.push("");
+    lines.push("Findings");
+    var grouped = new Map();
+    findings.forEach(function (f) {
+      var key = f.severity + "\u0000" + f.code;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push(f);
+    });
+    Array.from(grouped.entries()).sort(function (x, y) {
+      var a = x[0].split("\u0000"), b = y[0].split("\u0000");
+      var ea = a[0] !== "error" ? 1 : 0;
+      var eb = b[0] !== "error" ? 1 : 0;
+      return ea !== eb ? ea - eb : cmpPyStr(a[1], b[1]);
+    }).forEach(function (entry) {
+      var parts = entry[0].split("\u0000");
+      var group = entry[1];
+      var limit = opts.verbose ? group.length : opts.max_examples;
+      group.slice(0, limit).forEach(function (f) {
+        lines.push("  [" + parts[0].toUpperCase() + "] " +
+                   parts[1] + ": " + f.message);
+      });
+      if (group.length > limit) {
+        lines.push("  ... and " + (group.length - limit) +
+                   " more " + parts[1] +
+                   " findings (--verbose shows all)");
+      }
+    });
+  } else {
+    lines.push("");
+    lines.push("No findings. This export is clean.");
+  }
+  return lines.join("\n") + "\n";
+}
+function renderJson(summary, findings, asOf) {
+  return pyJson({
+    tool: "eventbrite-attendee-doctor",
+    version: VERSION,
+    as_of: fmtDt(asOf),
+    summary: summary,
+    findings: findings.map(function (f) {
+      return { severity: f.severity, code: f.code, row: f.row,
+               message: f.message };
+    })
+  }, 0) + "\n";
+}
+function csvField(value) {
+  var s = String(value);
+  if (/[",\r\n]/.test(s))
+    return '"' + s.split('"').join('""') + '"';
+  return s;
+}
+function renderCsv(findings) {
+  var out = ["severity,code,row,message"];
+  findings.forEach(function (f) {
+    out.push([f.severity, f.code, f.row, f.message]
+             .map(csvField).join(","));
+  });
+  return out.join("\r\n") + "\r\n";
+}
+
+function pickOption(options, names) {
+  for (var i = 0; i < names.length; i++) {
+    if (options[names[i]] !== undefined) return options[names[i]];
+  }
+  return undefined;
+}
+function isDefaultOption(value) {
+  return value === undefined || value === null || value === "";
+}
+function boolOption(value) {
+  if (typeof value === "string")
+    return ["true", "1", "yes", "y"].indexOf(
+      value.toLowerCase()) >= 0;
+  return !!value;
+}
+function intOption(value, flag, defaultValue) {
+  if (isDefaultOption(value))
+    return defaultValue === null ? null : BigInt(defaultValue);
+  if (typeof value === "number") {
+    if (!Number.isInteger(value))
+      throw FatalError("argument " + flag +
+                       ": invalid int value: " +
+                       pyRepr(String(value)));
+    return BigInt(value);
+  }
+  var t = foldDigits(pyStrip(String(value)));
+  if (!/^[+-]?\d(?:_?\d)*$/.test(t))
+    throw FatalError("argument " + flag +
+                     ": invalid int value: " +
+                     pyRepr(String(value)));
+  return BigInt(t.split("_").join(""));
+}
+function floatOption(value, flag, defaultValue) {
+  if (isDefaultOption(value)) return defaultValue;
+  if (typeof value === "number") return value;
+  var parsed = parsePyFloat(String(value));
+  if (parsed === null)
+    throw FatalError("argument " + flag +
+                     ": invalid float value: " +
+                     pyRepr(String(value)));
+  return parsed;
+}
+function parseTicketPrices(value) {
+  var prices = new Map();
+  if (isDefaultOption(value)) return prices;
+  function addPair(name, rawPrice, shown) {
+    var amount;
+    if (typeof rawPrice === "number") amount = rawPrice;
+    else amount = parseMoney(String(rawPrice));
+    if (amount === null || amount === "invalid")
+      throw FatalError("argument --ticket-price: not a price: " +
+                       pyRepr(shown));
+    prices.set(name, amount);
+  }
+  function addString(text) {
+    var eq = text.lastIndexOf("=");
+    if (eq < 0 || !pyStrip(text.slice(0, eq)))
+      throw FatalError(
+        "argument --ticket-price: expected NAME=PRICE, got " +
+        pyRepr(text));
+    addPair(pyStrip(text.slice(0, eq)), text.slice(eq + 1), text);
+  }
+  if (typeof value === "string") {
+    value.split(/\r?\n/).forEach(function (line) {
+      if (pyStrip(line)) addString(pyStrip(line));
+    });
+  } else if (Array.isArray(value)) {
+    value.forEach(function (item) {
+      if (Array.isArray(item)) addPair(String(item[0]), item[1],
+                                       String(item[0]) + "=" +
+                                       String(item[1]));
+      else addString(String(item));
+    });
+  } else if (typeof value === "object") {
+    Object.keys(value).forEach(function (name) {
+      addPair(name, value[name], name + "=" + String(value[name]));
+    });
+  }
+  return prices;
+}
+function buildRun(inputText, options) {
+  var format = pickOption(options, ["format"]);
+  if (isDefaultOption(format)) format = "text";
+  format = String(format);
+  if (["text", "json", "csv"].indexOf(format) < 0) {
+    throw FatalError("argument --format: invalid choice: " +
+      pyRepr(format) + " (choose from 'text', 'json', 'csv')");
+  }
+  var failOn = pickOption(options, ["failOn", "fail_on"]);
+  if (!isDefaultOption(failOn) &&
+      ["error", "warning", "never"].indexOf(String(failOn)) < 0) {
+    throw FatalError("argument --fail-on: invalid choice: " +
+      pyRepr(String(failOn)) +
+      " (choose from 'error', 'warning', 'never')");
+  }
+  var capacity = intOption(
+    pickOption(options, ["capacity"]), "--capacity", null);
+  var maxTickets = intOption(
+    pickOption(options,
+               ["maxTicketsPerEmail", "max_tickets_per_email"]),
+    "--max-tickets-per-email", 4);
+  var noShowThreshold = floatOption(
+    pickOption(options,
+               ["noShowThreshold", "no_show_threshold"]),
+    "--no-show-threshold", 0.5);
+  var minGroup = intOption(
+    pickOption(options, ["minGroup", "min_group"]),
+    "--min-group", 5);
+  var lateHours = floatOption(
+    pickOption(options,
+               ["lateRegistrationHours",
+                "late_registration_hours"]),
+    "--late-registration-hours", 0.0);
+  var priceTolerance = floatOption(
+    pickOption(options, ["priceTolerance", "price_tolerance"]),
+    "--price-tolerance", 0.01);
+  var maxExamplesBig = intOption(
+    pickOption(options, ["maxExamples", "max_examples"]),
+    "--max-examples", 5);
+  var ticketPrices = parseTicketPrices(pickOption(
+    options, ["ticketPrices", "ticket_prices", "ticketPrice",
+              "ticket_price"]));
+  var questionRaw = pickOption(
+    options, ["questionColumns", "question_columns"]);
+  var questionColumns = [];
+  if (typeof questionRaw === "string") {
+    questionColumns = questionRaw.split(",")
+      .map(pyStrip).filter(function (name) { return name; });
+  } else if (Array.isArray(questionRaw)) {
+    questionColumns = questionRaw.map(function (name) {
+      return String(name);
+    });
+  }
+  var asOfRaw = pickOption(options, ["asOf", "as_of"]);
+  var asOf;
+  if (isDefaultOption(asOfRaw)) {
+    var now = new Date();
+    asOf = makeDateTime(now.getFullYear(), now.getMonth() + 1,
+                        now.getDate(), now.getHours(),
+                        now.getMinutes(), now.getSeconds());
+  } else {
+    asOf = parseDate(String(asOfRaw));
+    if (asOf === null)
+      throw FatalError("argument --as-of: not a date: " +
+                       String(asOfRaw));
+  }
+  if (capacity !== null && capacity <= 0n)
+    throw FatalError("--capacity must be positive");
+  if (maxTickets < 0n)
+    throw FatalError("--max-tickets-per-email cannot be negative");
+  if (!(noShowThreshold >= 0 && noShowThreshold <= 1))
+    throw FatalError(
+      "--no-show-threshold must be between 0 and 1");
+  if (minGroup < 1n)
+    throw FatalError("--min-group must be at least 1");
+  if (lateHours < 0 || priceTolerance < 0)
+    throw FatalError("tolerances cannot be negative");
+  var opts = {
+    format: format,
+    capacity: capacity,
+    ticket_prices: ticketPrices,
+    max_tickets_per_email: maxTickets,
+    no_show_threshold: noShowThreshold,
+    min_group: minGroup,
+    late_registration_hours: lateHours,
+    price_tolerance: priceTolerance,
+    question_columns: questionColumns,
+    verbose: boolOption(options.verbose),
+    max_examples: maxExamplesBig < 0n ? 0
+      : (maxExamplesBig > 1000000n ? 1000000
+         : Number(maxExamplesBig))
+  };
+  var parsed = parseCsvText(
+    inputText === undefined || inputText === null
+      ? "" : String(inputText), opts);
+  var findings = parsed.findings.concat(
+    audit(parsed.attendees, parsed.present, asOf, opts));
+  findings.sort(function (a, b) {
+    var ea = a.severity !== "error" ? 1 : 0;
+    var eb = b.severity !== "error" ? 1 : 0;
+    if (ea !== eb) return ea - eb;
+    var c = cmpPyStr(a.code, b.code);
+    return c !== 0 ? c : a.row - b.row;
+  });
+  var summary = summarize(parsed.attendees, findings,
+                          parsed.dataRows);
+  return {
+    format: boolOption(options.json) ? "json" : format,
+    findings: findings, summary: summary, opts: opts, asOf: asOf
+  };
+}
+// window.runTool(inputText, options): inputText is the
+// Eventbrite attendee CSV export. Options mirror the CLI
+// flags: format ("text", "json" or "csv"), json, check,
+// strict, failOn, capacity, ticketPrices (object, array of
+// "NAME=PRICE" strings, or one per line), maxTicketsPerEmail,
+// noShowThreshold, minGroup, lateRegistrationHours,
+// priceTolerance, questionColumns, asOf, verbose and
+// maxExamples. Snake case spellings are accepted too. check,
+// strict and failOn only set the CLI exit code, so none of
+// them change the printed report. Empty option values mean
+// the CLI default. Fatal errors return a string starting
+// with "ERROR: " plus the CLI message text.
+window.runTool = function (inputText, options) {
+  options = options || {};
+  try {
+    var run = buildRun(inputText, options);
+    if (run.format === "json")
+      return renderJson(run.summary, run.findings, run.asOf);
+    if (run.format === "csv") return renderCsv(run.findings);
+    return renderText(run.summary, run.findings, run.opts,
+                      run.asOf);
+  } catch (e) {
+    return "ERROR: " + e.message + "\n";
+  }
+};
+
+</script>
+<script>
+var SAMPLE = "Order #,Attendee #,Order Date,Event Name,Event Start,Event End,Attendee First Name,Attendee Last Name,Attendee Email,Buyer Email,Ticket Type,Ticket Price,Quantity,Attendee Status,Checked In,Checked In Date,Phone,What is your dietary requirement?\n9001,101,2026-12-01 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Maya,Chen,maya@acme.example,maya@acme.example,General Admission,25,2,Attending,Yes,2026-12-20 09:05,+1 555 010 1001,None\n9001,102,2026-12-01 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Omar,Ali,omar@beta.example,maya@acme.example,General Admission,25,2,Attending,Yes,2026-12-20 09:06,+1 555 010 1002,Vegetarian\n9002,103,2026-12-02 11:30,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Priya,Nair,priya@gmial.com,priya@gmial.com,VIP,75,1,Attending,Yes,2026-12-20 08:55,+1 555 010 1003,Vegan\n9003,104,2026-12-03 09:15,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Jon,Bell,jon-at-delta.example,jon@delta.example,General Admission,25,1,Attending,Yes,2026-12-20 09:20,+1 555 010 1004,None\n9004,105,2026-12-04 14:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Sara,Lind,,sara@epsilon.example,General Admission,25,1,Attending,No,,+1 555 010 1005,Halal\n9005,106,2026-12-05 16:45,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,,,ana@eta.example,ana@eta.example,VIP,75,1,Attending,Yes,2026-12-20 09:02,+1 555 010 1007,Gluten free\n9006,107,2026-12-06 08:20,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Ben,Kato,ben@theta.example,ben@theta.example,General Admission,20,1,Attending,Yes,2026-12-20 11:15,,None\n9007,108,2026-12-06 12:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Lee,Park,lee@mailinator.com,lee@mailinator.com,General Admission,25,1,Refunded,Yes,2026-12-20 10:10,+1 555 010 1009,None\n9008,109,2026-12-07 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Kim,Cho,kim@kappa.example,kim@kappa.example,General Admission,25,1,Canceled,No,,+1 555 010 1010,None\n9009,110,2026-12-07 13:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Sam,Ortiz,sam@lambda.example,sam@lambda.example,General Admission,25,4,Attending,Yes,2026-12-20 09:30,+1 555 010 1011,None\n9009,111,2026-12-07 13:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Rue,Ortiz,rue@lambda.example,sam@lambda.example,General Admission,25,4,Attending,Yes,2026-12-20 09:31,+1 555 010 1012,\n9010,112,2026-12-08 09:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Pat,Ng,pat@mu.example,pat@mu.example,VIP,75,2,Attending,Yes,2026-12-20 09:10,+1 555 010 1013,None\n9010,112,2026-12-08 09:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Jo,Ng,jo@mu.example,other@mu.example,VIP,75,2,Attending,Yes,2026-12-20 09:11,+1 555 010 1014,None\n9011,113,2026-12-20 18:30,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Hal,Voss,hal@nu.example,hal@nu.example,General Admission,25,1,Attending,No,,+1 555 010 1015,None\n9012,114,2026-12-20 10:30,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Ivy,Chen,ivy@xi.example,ivy@xi.example,General Admission,25,1,Attending,Yes,2026-12-20 10:40,+1 555 010 1016,None\n9013,115,2026-12-09 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Gus,Hale,gus@omicron.example,gus@omicron.example,General Admission,25,1,No-show,Yes,2026-12-20 12:00,+1 555 010 1017,None\n9014,116,2026-12-10 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Fay,Rios,fay@pi.example,fay@pi.example,General Admission,-25,1,Attending,Yes,2026-12-20 09:40,+1 555 010 1018,None\n9015,117,2026-12-10 12:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,,, ,buyer@rho.example,General Admission,25,1,Attending,No,,+1 555 010 1019,None\n9016,118,2026-12-11 09:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Dee,Wong,info@sigma.example,info@sigma.example,General Admission,25,1,Attending,Yes,2026-12-20 09:50,+1 555 010 1020,None\n9017,119,2026-12-11 14:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Guest,,guest119@tau.example,host@tau.example,General Admission,25,1,Attending,Yes,2026-12-20 10:20,+1 555 010 1021,None\n9018,120,2026-12-12 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Eli,Ford,eli@upsilon.example,eli@upsilon.example,General Admission,25,2,Attending,Yes,2026-12-20 09:15,+1 555 010 1022,None\n9018,121,2026-12-12 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Eli,Ford,eli@upsilon.example,eli@upsilon.example,General Admission,25,2,Attending,Yes,2026-12-20 09:16,+1 555 010 1022,None\n9019,122,2026-12-13 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Nia,Bose,team@phi.example,team@phi.example,Free Community,0,5,Attending,Yes,2026-12-20 10:00,+1 555 010 1023,None\n9019,123,2026-12-13 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Ola,Bose,team@phi.example,team@phi.example,Free Community,0,5,Attending,No,,+1 555 010 1024,None\n9019,124,2026-12-13 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Pia,Bose,team@phi.example,team@phi.example,Free Community,0,5,Attending,No,,+1 555 010 1025,None\n9019,125,2026-12-13 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Quin,Bose,team@phi.example,team@phi.example,Free Community,0,5,Attending,No,,+1 555 010 1026,None\n9019,126,2026-12-13 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Rae,Bose,team@phi.example,team@phi.example,Free Community,0,5,Attending,No,,+1 555 010 1027,None\n9020,127,2026-12-14 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Uma,Shah,uma@chi.example,uma@chi.example,Free Community,0,1,Attending,Yes,2026-12-20 10:05,+1 555 010 1028,Vegan\n9021,128,2026-12-15 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Vic,Tran,vic@psi.example,vic@psi.example,General Admission,25,1,Maybe,Yes,2026-12-20 09:25,+1 555 010 1029,None\n9022,129,2026-12-16 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Wes,Day,wes@omega.example,wes@omega.example,General Admission,25,1,Attending,Yes,2026-12-15 09:00,+1 555 010 1030,None\n9023,130,not-a-date,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Yan,Lu,yan@alpha.example,yan@alpha.example,General Admission,25,1,Attending,Yes,2026-12-20 09:35,+1 555 010 1031,None\n9024,131,2026-12-17 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Zoe,Marsh,zoe@beta2.example,zoe@beta2.example,VIP,75,1,Attending,Yes,2026-12-20 08:50,+1 555 010 1032,None\n9025,132,2026-12-18 10:00,Winter Makers Fair,2026-12-20 09:00,2026-12-20 17:00,Amy,Song,amy@gamma2.example,amy@gamma2.example,General Admission,25,1,Attending,Yes,2026-12-20 09:45,+1 555 010 1033,Vegetarian\nbroken,row,with,too,few,fields\n";
+var inputEl = document.getElementById("input");
+var outEl = document.getElementById("out");
+var formatEl = document.getElementById("opt-format");
+var asOfEl = document.getElementById("opt-as-of");
+var capacityEl = document.getElementById("opt-capacity");
+var ticketPricesEl = document.getElementById("opt-ticket-prices");
+var maxTicketsEl = document.getElementById("opt-max-tickets");
+var noShowEl = document.getElementById("opt-no-show");
+var minGroupEl = document.getElementById("opt-min-group");
+var lateHoursEl = document.getElementById("opt-late-hours");
+var priceToleranceEl = document.getElementById("opt-price-tolerance");
+var questionColumnsEl = document.getElementById("opt-question-columns");
+var failOnEl = document.getElementById("opt-fail-on");
+var maxEl = document.getElementById("opt-max");
+var jsonEl = document.getElementById("opt-json");
+var checkEl = document.getElementById("opt-check");
+var strictEl = document.getElementById("opt-strict");
+var verboseEl = document.getElementById("opt-verbose");
+var lastReport = "";
+document.getElementById("file").addEventListener("change", function (ev) {
+  var f = ev.target.files && ev.target.files[0];
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    inputEl.value = String(reader.result || "");
+  };
+  reader.readAsText(f);
+});
+function currentOptions() {
+  return {
+    format: formatEl.value,
+    asOf: asOfEl.value === "" ? undefined : asOfEl.value,
+    capacity: capacityEl.value,
+    ticketPrices: ticketPricesEl.value,
+    maxTicketsPerEmail: maxTicketsEl.value,
+    noShowThreshold: noShowEl.value,
+    minGroup: minGroupEl.value,
+    lateRegistrationHours: lateHoursEl.value,
+    priceTolerance: priceToleranceEl.value,
+    questionColumns: questionColumnsEl.value,
+    failOn: failOnEl.value,
+    maxExamples: maxEl.value,
+    json: jsonEl.checked,
+    check: checkEl.checked,
+    strict: strictEl.checked,
+    verbose: verboseEl.checked
+  };
+}
+function runNow() {
+  try {
+    lastReport = window.runTool(inputEl.value, currentOptions());
+    outEl.textContent = lastReport;
+  } catch (e) {
+    lastReport = "ERROR: " + e.message + "\n";
+    outEl.textContent = lastReport;
+  }
+}
+function loadSample() {
+  inputEl.value = SAMPLE;
+  formatEl.value = "text";
+  asOfEl.value = "2026-12-22";
+  capacityEl.value = "";
+  ticketPricesEl.value = "";
+  maxTicketsEl.value = "4";
+  noShowEl.value = "0.5";
+  minGroupEl.value = "5";
+  lateHoursEl.value = "0";
+  priceToleranceEl.value = "0.01";
+  questionColumnsEl.value = "";
+  failOnEl.value = "error";
+  maxEl.value = "5";
+  jsonEl.checked = false;
+  checkEl.checked = false;
+  strictEl.checked = false;
+  verboseEl.checked = false;
+}
+function downloadText(text, name) {
+  var blob = new Blob([text], { type: "text/plain" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+document.getElementById("sample").addEventListener("click", function () {
+  loadSample();
+  runNow();
+});
+document.getElementById("run").addEventListener("click", runNow);
+document.getElementById("download").addEventListener("click", function () {
+  var text = lastReport || outEl.textContent;
+  var isJson = jsonEl.checked || formatEl.value === "json";
+  downloadText(text, isJson
+    ? "eventbrite-attendee-report.json"
+    : (formatEl.value === "csv" ? "eventbrite-attendee-report.csv"
+                                : "eventbrite-attendee-report.txt"));
+});
+loadSample();
+runNow();
+</script>
+</body>
+</html>
