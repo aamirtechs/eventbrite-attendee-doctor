@@ -1245,6 +1245,48 @@ def render_json(summary, findings, as_of):
     return json.dumps(payload, indent=2) + "\n"
 
 
+def write_door_list(path, attendees):
+    """Write a deduplicated door list CSV of live attendees sorted by last name."""
+    seen = set()
+    rows = []
+    for a in attendees:
+        if not a["live"]:
+            continue
+        if a["attendee_id"]:
+            dedup_key = ("id", a["attendee_id"].strip().lower())
+        else:
+            dedup_key = (
+                "fields",
+                a["name"].strip().lower(),
+                a["email"].strip().lower(),
+                a["ticket_type"].strip().lower(),
+                a["order_id"].strip().lower(),
+            )
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+        parts = a["name"].split()
+        last = a.get("last_name") or (parts[-1] if parts else "")
+        rows.append((
+            last.lower(),
+            a["name"].lower(),
+            a["email"].lower(),
+            a["order_id"].lower(),
+            a["attendee_id"].lower(),
+            [a["name"], a["email"], a["ticket_type"],
+             a["order_id"], a["attendee_id"]],
+        ))
+    rows.sort(key=lambda item: item[:5])
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, lineterminator="\n")
+        writer.writerow([
+            "name", "email", "ticket_type", "order_id",
+            "attendee_id",
+        ])
+        for item in rows:
+            writer.writerow(item[5])
+
+
 def render_csv(findings):
     buffer = io.StringIO()
     writer = csv.writer(buffer)
@@ -1363,6 +1405,10 @@ def build_parser():
                              "(default 5)")
     parser.add_argument("--out", default=None,
                         help="write the report to a file")
+    parser.add_argument("--door-list", default=None,
+                        help="write a deduplicated door "
+                             "check-in CSV of live "
+                             "attendees sorted by last name")
     parser.add_argument("--version", action="version",
                         version="eventbrite-attendee-"
                                 "doctor " + VERSION)
@@ -1422,6 +1468,15 @@ def main(argv=None):
                                  f.code, f.row))
     summary = summarize(attendees, findings, present,
                         as_of, rows)
+    if args.door_list:
+        try:
+            write_door_list(args.door_list, attendees)
+        except OSError as exc:
+            print("eventbrite-attendee-doctor: cannot "
+                  "write door list %s: %s"
+                  % (args.door_list, exc),
+                  file=sys.stderr)
+            return 2
     if opts["format"] == "json":
         report = render_json(summary, findings, as_of)
     elif opts["format"] == "csv":

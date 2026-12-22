@@ -758,6 +758,74 @@ class SummaryAndCliTests(unittest.TestCase):
     def test_version(self):
         self.assertEqual(doctor.VERSION, "1.0.0")
 
+    def test_door_list_sample_clean_and_no_attendee_ids(self):
+        import csv
+
+        base = os.path.join(os.path.dirname(__file__),
+                            "..", "examples")
+        for name in ("clean.csv", "sample.csv"):
+            out_handle = tempfile.NamedTemporaryFile(
+                suffix=".csv", delete=False)
+            out_handle.close()
+            out_path = out_handle.name
+            self.addCleanup(lambda p=out_path: os.path.exists(p)
+                            and os.unlink(p))
+            src = os.path.join(base, name)
+            _c, report_with, _ = self.cli(
+                [src, "--door-list", out_path,
+                 "--as-of", "2026-12-22"])
+            _c2, report_without, _ = self.cli(
+                [src, "--as-of", "2026-12-22"])
+            self.assertEqual(report_with, report_without, name)
+            with open(out_path, encoding="utf-8",
+                      newline="") as fh:
+                parsed = list(csv.reader(fh))
+            self.assertEqual(
+                parsed[0],
+                ["name", "email", "ticket_type",
+                 "order_id", "attendee_id"])
+            keys = [tuple(r) for r in parsed[1:]]
+            self.assertEqual(len(keys), len(set(keys)), name)
+            if name == "clean.csv":
+                last_names = [
+                    r[0].split()[-1].lower()
+                    for r in parsed[1:] if r[0].split()
+                ]
+                self.assertEqual(
+                    last_names, sorted(last_names))
+
+        # File with no Attendee ID column and duplicate/canceled rows
+        src_h = tempfile.NamedTemporaryFile(
+            "w", suffix=".csv", delete=False,
+            encoding="utf-8", newline="")
+        w = csv.writer(src_h)
+        w.writerow(["Order ID", "First Name", "Last Name",
+                    "Email", "Ticket Type", "Attendee Status"])
+        w.writerow(["O1", "Zoe", "Zimmer", "z@example.com",
+                    "GA", "Attending"])
+        w.writerow(["O1", "Zoe", "Zimmer", "z@example.com",
+                    "GA", "Attending"])
+        w.writerow(["O2", "Ada", "Alpha", "a@example.com",
+                    "VIP", "Attending"])
+        w.writerow(["O3", "Ben", "Beta", "b@example.com",
+                    "GA", "Refunded"])
+        src_h.close()
+        dst_h = tempfile.NamedTemporaryFile(
+            suffix=".csv", delete=False)
+        dst_h.close()
+        self.addCleanup(lambda: os.path.exists(src_h.name)
+                        and os.unlink(src_h.name))
+        self.addCleanup(lambda: os.path.exists(dst_h.name)
+                        and os.unlink(dst_h.name))
+        self.cli([src_h.name, "--door-list", dst_h.name,
+                  "--as-of", "2026-12-22"])
+        with open(dst_h.name, encoding="utf-8",
+                  newline="") as fh:
+            parsed = list(csv.reader(fh))
+        self.assertEqual(len(parsed), 3)
+        self.assertEqual(parsed[1][0], "Ada Alpha")
+        self.assertEqual(parsed[2][0], "Zoe Zimmer")
+
     def test_bundled_examples(self):
         base = os.path.join(os.path.dirname(__file__),
                             "..", "examples")
