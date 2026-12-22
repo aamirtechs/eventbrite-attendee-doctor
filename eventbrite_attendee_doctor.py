@@ -818,7 +818,8 @@ def audit(attendees, present, as_of, opts=None):
                         % (row, who, question))
 
     audit_duplicates(attendees, live, present, opts, add)
-    audit_orders(attendees, present, opts, add)
+    audit_orders(attendees, present, opts, add,
+                 event_over=event_over)
     audit_ticket_types(attendees, live, present, opts,
                        event_over, add)
     audit_capacity(attendees, live, present, opts, add)
@@ -928,7 +929,8 @@ def audit_duplicates(attendees, live, present, opts, add):
             seen.setdefault(key, a)
 
 
-def audit_orders(attendees, present, opts, add):
+def audit_orders(attendees, present, opts, add,
+                 event_over=False):
     by_order = defaultdict(list)
     for a in attendees:
         if a["order_id"]:
@@ -988,6 +990,23 @@ def audit_orders(attendees, present, opts, add):
                     "or a partial refund"
                     % (order_id, money_text(total),
                        money_text(summed)))
+        if event_over and "checked_in" in present:
+            live_in_order = [a for a in group if a["live"]]
+            if len(live_in_order) >= 3 and not any(
+                    a["checked_in"] is True
+                    for a in live_in_order):
+                buyer = (next((a["buyer_email"]
+                               for a in live_in_order
+                               if a["buyer_email"]), None)
+                         or next((a["buyer_name"]
+                                  for a in live_in_order
+                                  if a["buyer_name"]), None)
+                         or "unknown buyer")
+                add("warning", "order_no_checkins",
+                    live_in_order[0]["row"],
+                    "order %s (%s) has %d live attendees "
+                    "and nobody checked in"
+                    % (order_id, buyer, len(live_in_order)))
     # An order row with nobody on it.
     for a in attendees:
         if a["order_id"] and not a["name"] and \
