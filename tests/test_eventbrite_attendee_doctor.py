@@ -758,6 +758,63 @@ class SummaryAndCliTests(unittest.TestCase):
     def test_version(self):
         self.assertEqual(doctor.VERSION, "1.0.0")
 
+    def test_order_no_checkins(self):
+        import csv
+
+        def _row(order_id, email, buyer, checked_in):
+            return [
+                order_id, "ATT-" + email, "2026-12-01 10:00",
+                "2026-12-10 18:00", "2026-12-10 20:00",
+                "Pat", "Guest", email, "GA", "1", "10.00",
+                "Attending", "Yes" if checked_in else "No",
+                buyer, buyer.lower().replace(" ", ".") + "@example.com",
+            ]
+
+        rows = [
+            _row("ORD-6", f"a{i}@example.com", "Big Buyer", False)
+            for i in range(6)
+        ] + [
+            _row("ORD-2", f"b{i}@example.com", "Small Buyer", False)
+            for i in range(2)
+        ] + [
+            _row("ORD-3-OK", f"c{i}@example.com", "Show Buyer", i == 0)
+            for i in range(3)
+        ]
+        handle = tempfile.NamedTemporaryFile(
+            "w", suffix=".csv", delete=False,
+            encoding="utf-8", newline="")
+        writer = csv.writer(handle)
+        writer.writerow([
+            "Order ID", "Attendee ID", "Order Date",
+            "Event Start Date", "Event End Date",
+            "First Name", "Last Name", "Email", "Ticket Type",
+            "Quantity", "Total Paid", "Attendee Status",
+            "Checked In", "Buyer Name", "Buyer Email",
+        ])
+        writer.writerows(rows)
+        handle.close()
+        path = handle.name
+        self.addCleanup(lambda: os.path.exists(path)
+                        and os.unlink(path))
+
+        _code, out_after, _ = self.cli(
+            [path, "--json", "--as-of", "2026-12-22"])
+        hits = [
+            f for f in json.loads(out_after)["findings"]
+            if f["code"] == "order_no_checkins"
+        ]
+        self.assertEqual(len(hits), 1)
+        self.assertIn("ORD-6", hits[0]["message"])
+        self.assertIn("big.buyer@example.com", hits[0]["message"])
+
+        _code2, out_before, _ = self.cli(
+            [path, "--json", "--as-of", "2026-12-05"])
+        hits_before = [
+            f for f in json.loads(out_before)["findings"]
+            if f["code"] == "order_no_checkins"
+        ]
+        self.assertEqual(hits_before, [])
+
     def test_bundled_examples(self):
         base = os.path.join(os.path.dirname(__file__),
                             "..", "examples")
