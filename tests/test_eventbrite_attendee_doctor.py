@@ -758,6 +758,64 @@ class SummaryAndCliTests(unittest.TestCase):
     def test_version(self):
         self.assertEqual(doctor.VERSION, "1.0.0")
 
+    def test_diff_added_removed_changed_and_unchanged(self):
+        import csv
+
+        def _make(rows):
+            h = tempfile.NamedTemporaryFile(
+                "w", suffix=".csv", delete=False,
+                encoding="utf-8", newline="")
+            w = csv.writer(h)
+            w.writerow(["Order ID", "Attendee ID", "First Name",
+                        "Last Name", "Email", "Ticket Type",
+                        "Attendee Status", "Checked In"])
+            w.writerows(rows)
+            h.close()
+            self.addCleanup(lambda p=h.name: os.path.exists(p)
+                            and os.unlink(p))
+            return h.name
+
+        old_p = _make([
+            ["O1", "A1", "Ann", "One", "a@example.com",
+             "GA", "Attending", "Yes"],
+            ["O2", "A2", "Bob", "Two", "b@example.com",
+             "GA", "Attending", "No"],
+            ["O3", "A3", "Cam", "Three", "c@example.com",
+             "GA", "Attending", "No"],
+        ])
+        new_p = _make([
+            ["O1", "A1", "Ann", "One", "a@example.com",
+             "GA", "Attending", "Yes"],
+            ["O2", "A2", "Bob", "Two", "b@example.com",
+             "VIP", "Refunded", "No"],
+            ["O4", "A4", "Dan", "Four", "d@example.com",
+             "GA", "Attending", "No"],
+        ])
+        _c, out, _ = self.cli(
+            [new_p, "--diff", old_p, "--json",
+             "--as-of", "2026-12-22"])
+        diff = json.loads(out)["diff"]
+        self.assertEqual(diff["unchanged"], 1)
+        self.assertEqual(
+            [r["attendee_id"] for r in diff["added"]], ["A4"])
+        self.assertEqual(
+            [r["attendee_id"] for r in diff["removed"]], ["A3"])
+        self.assertEqual(len(diff["changed"]), 1)
+        self.assertEqual(
+            diff["changed"][0]["changes"]["status"],
+            {"old": "attending", "new": "refunded"})
+        self.assertEqual(
+            diff["changed"][0]["changes"]["ticket_type"],
+            {"old": "GA", "new": "VIP"})
+
+        _ct, text_out, _ = self.cli(
+            [new_p, "--diff", old_p, "--as-of", "2026-12-22"])
+        self.assertIn("+1 added, -1 removed, ~1 changed, 1 unchanged", text_out)
+
+        _c0, out0, _ = self.cli(
+            [new_p, "--json", "--as-of", "2026-12-22"])
+        self.assertNotIn("diff", json.loads(out0))
+
     def test_bundled_examples(self):
         base = os.path.join(os.path.dirname(__file__),
                             "..", "examples")
