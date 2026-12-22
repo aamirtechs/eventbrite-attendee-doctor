@@ -758,6 +758,66 @@ class SummaryAndCliTests(unittest.TestCase):
     def test_version(self):
         self.assertEqual(doctor.VERSION, "1.0.0")
 
+    def test_by_lead_time_buckets_and_absent_columns(self):
+        import csv
+
+        src_h = tempfile.NamedTemporaryFile(
+            "w", suffix=".csv", delete=False,
+            encoding="utf-8", newline="")
+        w = csv.writer(src_h)
+        w.writerow(["Order ID", "Attendee ID", "Order Date",
+                    "Event Start Date", "First Name",
+                    "Last Name", "Email", "Ticket Type",
+                    "Attendee Status", "Checked In"])
+        w.writerow(["O1", "A1", "2026-12-20 09:00",
+                    "2026-12-20 18:00", "A", "One",
+                    "a@example.com", "GA", "Attending", "No"])
+        w.writerow(["O2", "A2", "2026-12-17 09:00",
+                    "2026-12-20 18:00", "B", "Two",
+                    "b@example.com", "GA", "Attending", "Yes"])
+        w.writerow(["O3", "A3", "2026-12-10 09:00",
+                    "2026-12-20 18:00", "C", "Three",
+                    "c@example.com", "GA", "Attending", "No"])
+        w.writerow(["O4", "A4", "2026-11-01 09:00",
+                    "2026-12-20 18:00", "D", "Four",
+                    "d@example.com", "GA", "Attending", "Yes"])
+        src_h.close()
+        self.addCleanup(lambda: os.path.exists(src_h.name)
+                        and os.unlink(src_h.name))
+
+        _c, out, _ = self.cli(
+            [src_h.name, "--json", "--as-of", "2026-12-22"])
+        buckets = json.loads(out)["summary"]["by_lead_time"]
+        self.assertEqual(buckets["same day"], {
+            "registrations": 1, "checked_in": 0, "no_show_rate": 1.0})
+        self.assertEqual(buckets["1 to 7 days"], {
+            "registrations": 1, "checked_in": 1, "no_show_rate": 0.0})
+        self.assertEqual(buckets["8 to 30 days"], {
+            "registrations": 1, "checked_in": 0, "no_show_rate": 1.0})
+        self.assertEqual(buckets["over 30 days"], {
+            "registrations": 1, "checked_in": 1, "no_show_rate": 0.0})
+
+        _ct, text_out, _ = self.cli(
+            [src_h.name, "--as-of", "2026-12-22"])
+        self.assertIn("By lead time (live registrations)", text_out)
+
+        # Without Order Date column, by_lead_time must be omitted
+        no_col = tempfile.NamedTemporaryFile(
+            "w", suffix=".csv", delete=False,
+            encoding="utf-8", newline="")
+        w2 = csv.writer(no_col)
+        w2.writerow(["Order ID", "Attendee ID", "First Name",
+                     "Last Name", "Email", "Ticket Type",
+                     "Attendee Status", "Checked In"])
+        w2.writerow(["O1", "A1", "A", "One", "a@example.com",
+                     "GA", "Attending", "Yes"])
+        no_col.close()
+        self.addCleanup(lambda: os.path.exists(no_col.name)
+                        and os.unlink(no_col.name))
+        _c2, out2, _ = self.cli(
+            [no_col.name, "--json", "--as-of", "2026-12-22"])
+        self.assertNotIn("by_lead_time", json.loads(out2)["summary"])
+
     def test_bundled_examples(self):
         base = os.path.join(os.path.dirname(__file__),
                             "..", "examples")
