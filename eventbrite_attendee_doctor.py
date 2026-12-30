@@ -1235,13 +1235,112 @@ def render_text(summary, findings, opts, as_of, present):
     return "\n".join(lines) + "\n"
 
 
-def render_json(summary, findings, as_of):
+def _attendee_snapshot(a):
+    return {
+        "row": a["row"],
+        "attendee_id": a["attendee_id"],
+        "order_id": a["order_id"],
+        "name": a["name"],
+        "email": a["email"],
+        "status": a["status"],
+        "ticket_type": a["ticket_type"],
+        "checked_in": a["checked_in"],
+    }
+
+
+def diff_attendees(old_attendees, new_attendees):
+    """Compare two exports by attendee_id, falling back to (order_id, email)."""
+    def _key(a):
+        if a["attendee_id"]:
+            return ("id", a["attendee_id"].strip().lower())
+        return (
+            "order_email",
+            a["order_id"].strip().lower(),
+            a["email"].strip().lower(),
+        )
+
+    old_by_key = defaultdict(list)
+    new_by_key = defaultdict(list)
+    for a in old_attendees:
+        old_by_key[_key(a)].append(a)
+    for a in new_attendees:
+        new_by_key[_key(a)].append(a)
+
+    added = []
+    removed = []
+    changed = []
+    unchanged = 0
+    for key in sorted(set(old_by_key) | set(new_by_key)):
+        olds = old_by_key.get(key, [])
+        news = new_by_key.get(key, [])
+        common = min(len(olds), len(news))
+        for i in range(common):
+            old_a = olds[i]
+            new_a = news[i]
+            changes = {}
+            for field in ("status", "ticket_type", "checked_in"):
+                if old_a[field] != new_a[field]:
+                    changes[field] = {
+                        "old": old_a[field],
+                        "new": new_a[field],
+                    }
+            if changes:
+                changed.append({
+                    "attendee_id": new_a["attendee_id"] or old_a["attendee_id"],
+                    "order_id": new_a["order_id"] or old_a["order_id"],
+                    "email": new_a["email"] or old_a["email"],
+                    "changes": changes,
+                })
+            else:
+                unchanged += 1
+        for a in olds[common:]:
+            removed.append(_attendee_snapshot(a))
+        for a in news[common:]:
+            added.append(_attendee_snapshot(a))
+    return {
+        "added": added,
+        "removed": removed,
+        "changed": changed,
+        "unchanged": unchanged,
+    }
+
+
+def render_diff_text(diff, old_path):
+    lines = [
+        "",
+        "Diff vs %s: +%d added, -%d removed, ~%d changed, "
+        "%d unchanged"
+        % (old_path, len(diff["added"]), len(diff["removed"]),
+           len(diff["changed"]), diff["unchanged"]),
+    ]
+    for item in diff["added"]:
+        lines.append("  + %s (%s)"
+                     % (item["attendee_id"] or item["email"],
+                        item["status"]))
+    for item in diff["removed"]:
+        lines.append("  - %s (%s)"
+                     % (item["attendee_id"] or item["email"],
+                        item["status"]))
+    for item in diff["changed"]:
+        parts = [
+            "%s: %s -> %s" % (k, v["old"], v["new"])
+            for k, v in item["changes"].items()
+        ]
+        lines.append("  ~ %s (%s)"
+                     % (item["attendee_id"] or item["email"],
+                        ", ".join(parts)))
+    return "\n".join(lines) + "\n"
+
+
+def render_json(summary, findings, as_of, diff=None):
     payload = {"tool": "eventbrite-attendee-doctor",
                "version": VERSION,
                "as_of": fmt_dt(as_of),
                "summary": summary,
                "findings": [f.as_dict()
                             for f in findings]}
+    if diff is not None:
+        payload["diff"] = diff
     return json.dumps(payload, indent=2) + "\n"
 
 
@@ -1363,6 +1462,10 @@ def build_parser():
                              "(default 5)")
     parser.add_argument("--out", default=None,
                         help="write the report to a file")
+    parser.add_argument("--diff", dest="diff_file",
+                        default=None,
+                        help="older Eventbrite CSV export "
+                             "to compare against")
     parser.add_argument("--version", action="version",
                         version="eventbrite-attendee-"
                                 "doctor " + VERSION)
@@ -1416,6 +1519,16 @@ def main(argv=None):
         print("eventbrite-attendee-doctor: %s" % exc,
               file=sys.stderr)
         return 2
+    diff = None
+    if args.diff_file:
+        try:
+            old_attendees, _opf, _op, _orows = \
+                parse_csv(args.diff_file, opts)
+        except InputError as exc:
+            print("eventbrite-attendee-doctor: %s" % exc,
+                  file=sys.stderr)
+            return 2
+        diff = diff_attendees(old_attendees, attendees)
     findings = parse_findings + audit(attendees, present,
                                       as_of, opts)
     findings.sort(key=lambda f: (f.severity != "error",
@@ -1423,12 +1536,15 @@ def main(argv=None):
     summary = summarize(attendees, findings, present,
                         as_of, rows)
     if opts["format"] == "json":
-        report = render_json(summary, findings, as_of)
+        report = render_json(summary, findings, as_of,
+                             diff=diff)
     elif opts["format"] == "csv":
         report = render_csv(findings)
     else:
         report = render_text(summary, findings, opts,
                              as_of, present)
+        if diff is not None:
+            report += render_diff_text(diff, args.diff_file)
     if args.out:
         try:
             with open(args.out, "w",
